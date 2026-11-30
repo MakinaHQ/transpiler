@@ -9,7 +9,9 @@ use alloy::{
 };
 
 use crate::{
-    core::parser::sol_types::YamlSolValue, helpers_list::HelperInfo, token_list::TokenInfo,
+    core::parser::{common::SourceLocation, sol_types::YamlSolValue},
+    helpers_list::HelperInfo,
+    token_list::TokenInfo,
     types::InstructionType,
 };
 
@@ -35,6 +37,7 @@ pub struct Position {
     pub description: Option<String>,
     pub instructions: Vec<Instruction>,
     pub global_tags: Vec<(String, String)>,
+    pub location: Option<SourceLocation>,
 }
 
 impl Position {
