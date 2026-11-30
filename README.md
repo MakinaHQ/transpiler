@@ -42,6 +42,7 @@ cargo run -p transpiler -- -i test_data/caliber_with_helpers_vars.yaml -o output
 
 Input files use a YAML-based domain-specific language with:
 
+- **Target**: Optional top-level `target:`, either `makina-core` (the default) or `makina-x`. A makina-core position needs exactly one accounting instruction unless it only harvests; a makina-x position may have at most one. The target is not written to the rootfile.
 - **Config**: Caliber addresses and global configuration
 - **Positions**: Individual position definitions with management/accounting instructions
 - **Blueprints**: Reusable templates via `!include` directives

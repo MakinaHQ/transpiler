@@ -16,6 +16,7 @@ use crate::{
     core::{ir, validate::validate_program},
     types::{
         InputSlotType, MakinaInstruction, NamedMakinaInstruction, Rootfile, RootfileInputSlot,
+        Target,
     },
 };
 
@@ -24,9 +25,9 @@ const BITMAP_SLOTS: usize = 128;
 /// An extended weiroll command holds at most 32 argument indices; the planner drops the rest.
 const MAX_ARG_INDICES: usize = 32;
 
-/// Validates the program, then lowers it. `lite` applies the Makina Lite accounting rule.
-pub fn lower_program(program: &ir::Program, lite: bool) -> miette::Result<Rootfile> {
-    validate_program(program, lite)?;
+/// Validates the program for `target`, then lowers it.
+pub fn lower_program(program: &ir::Program, target: Target) -> miette::Result<Rootfile> {
+    validate_program(program, target)?;
     let instructions = program
         .positions
         .iter()
