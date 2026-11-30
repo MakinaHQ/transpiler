@@ -25,7 +25,7 @@ use crate::{
     },
     helpers_list::HelpersList,
     token_list::{TokenInfo, TokenList},
-    types::InstructionType,
+    types::{InstructionType, Target},
 };
 
 use super::types::{Instruction, InstructionDefinition, Position, Root, SolValue};
@@ -98,6 +98,7 @@ impl PositionParser {
     /// Parse positions from YAML.
     fn parse_yaml(&self, marked_yaml: &Vec<MarkedYaml>) -> miette::Result<Root> {
         let root = marked_yaml.first().expect("parsed.len() == 1");
+        let target = self.target(root)?;
         // Build tokens and helpers templates BEFORE config so config can reference them
         let mut templates = self.tokens().map_err(|err| miette!("{err}"))?;
         templates.append(&mut self.helpers().map_err(|err| miette!("{err}"))?);
@@ -111,10 +112,28 @@ impl PositionParser {
             .filter_map(|(k, v)| v.as_token().map(|token| (k.clone(), token.clone())))
             .collect();
         Ok(Root {
+            target,
             tokens: tokens_used,
             config,
             positions,
         })
+    }
+
+    fn target<'a>(&self, root: &'a MarkedYaml<'a>) -> miette::Result<Target> {
+        let Some(target) = root.data.as_mapping_get("target") else {
+            return Ok(Target::default());
+        };
+        target
+            .data
+            .as_str()
+            .and_then(|value| Target::from_str(value).ok())
+            .ok_or_else(|| {
+                self.error(
+                    target.span,
+                    "target must be \"makina-core\" or \"makina-x\"",
+                )
+                .into()
+            })
     }
 
     fn tokens(&self) -> eyre::Result<BTreeMap<String, InstructionTemplate>> {

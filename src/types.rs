@@ -81,6 +81,29 @@ pub enum InputType {
     Relative {},
 }
 
+/// The protocol a caliber compiles for, declared by the top-level `target:` key.
+/// It only changes the per-position accounting rule and is not written to the rootfile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    /// Every position needs exactly one accounting instruction, unless it only harvests.
+    #[default]
+    MakinaCore,
+    /// Positions may have at most one accounting instruction.
+    MakinaX,
+}
+
+impl FromStr for Target {
+    type Err = eyre::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "makina-core" => Ok(Target::MakinaCore),
+            "makina-x" => Ok(Target::MakinaX),
+            _ => Err(eyre!("unexpected target")),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MetaTypeData {
     pub r#type: String,
