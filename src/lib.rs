@@ -94,11 +94,10 @@ fn parse_input_files(
         cli.token_list.clone(),
         cli.helpers.clone(),
     )?
-    .with_makina_lite(cli.lite)
     .parse()
     .map_err(|err| miette!("{:?}", err))?;
 
-    let rootfile = get_rootfile_from_positions(&parsed.positions, &parsed.tokens)
+    let rootfile = get_rootfile_from_positions(&parsed.positions, &parsed.tokens, cli.lite)
         .map_err(|err| miette!("{:?}", err))?;
 
     Ok((parsed, rootfile))
