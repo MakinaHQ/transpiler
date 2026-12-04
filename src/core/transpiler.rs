@@ -17,17 +17,17 @@ use crate::{
         },
     },
     token_list::TokenInfo,
-    types::{InputType, MetaTypeData, Rootfile},
+    types::{InputType, MetaTypeData, Rootfile, Target},
 };
 
 /// Transpile positions into a makina rootfile. Include tokens used in the transpilation.
-/// `lite` applies the Makina Lite accounting rule. Returns a [Rootfile] on success.
+/// `target` selects the accounting rule. Returns a [Rootfile] on success.
 pub fn get_rootfile_from_positions(
     positions: &[Position],
     tokens_used: &BTreeMap<String, TokenInfo>,
-    lite: bool,
+    target: Target,
 ) -> miette::Result<Rootfile> {
-    lower_program(&bind_program(positions, tokens_used)?, lite)
+    lower_program(&bind_program(positions, tokens_used)?, target)
 }
 
 pub fn bind_program(
@@ -364,8 +364,12 @@ mod test {
     fn create_rootfile_instructions(
         position: &Position,
     ) -> miette::Result<Vec<NamedMakinaInstruction>> {
-        get_rootfile_from_positions(std::slice::from_ref(position), &BTreeMap::new(), true)
-            .map(|rootfile| rootfile.all_instructions())
+        get_rootfile_from_positions(
+            std::slice::from_ref(position),
+            &BTreeMap::new(),
+            Target::MakinaX,
+        )
+        .map(|rootfile| rootfile.all_instructions())
     }
 
     #[test]
@@ -436,7 +440,7 @@ mod test {
             ]
         );
 
-        let rootfile = lower_program(&program, false).unwrap();
+        let rootfile = lower_program(&program, Target::MakinaCore).unwrap();
         let keys: Vec<_> = rootfile
             .all_instructions()
             .into_iter()

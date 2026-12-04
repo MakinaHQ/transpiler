@@ -12,11 +12,12 @@ use crate::{
     core::parser::{common::SourceLocation, sol_types::YamlSolValue},
     helpers_list::HelperInfo,
     token_list::TokenInfo,
-    types::InstructionType,
+    types::{InstructionType, Target},
 };
 
 #[derive(Debug)]
 pub struct Root {
+    pub target: Target,
     pub tokens: BTreeMap<String, TokenInfo>,
     pub config: BTreeMap<String, InstructionTemplate>,
     pub positions: Vec<Position>,

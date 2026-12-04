@@ -97,7 +97,7 @@ fn parse_input_files(
     .parse()
     .map_err(|err| miette!("{:?}", err))?;
 
-    let rootfile = get_rootfile_from_positions(&parsed.positions, &parsed.tokens, cli.lite)
+    let rootfile = get_rootfile_from_positions(&parsed.positions, &parsed.tokens, parsed.target)
         .map_err(|err| miette!("{:?}", err))?;
 
     Ok((parsed, rootfile))
