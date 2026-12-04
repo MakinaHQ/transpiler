@@ -10,6 +10,7 @@ use alloy::{
 };
 
 use crate::{
+    core::parser::common::SourceLocation,
     token_list::TokenInfo,
     types::{InputType, InstructionType, MetaTypeData},
 };
@@ -26,6 +27,9 @@ pub struct Position {
     pub id: U256,
     pub group_id: U256,
     pub instructions: Vec<Instruction>,
+    /// `(action, tag)` pairs whose action names no instruction of this position.
+    pub unmatched_tags: Vec<(String, String)>,
+    pub location: Option<SourceLocation>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -3,6 +3,7 @@ use std::{
     fs::canonicalize,
     path::PathBuf,
     str::FromStr,
+    sync::Arc,
 };
 
 use alloy::{
@@ -17,7 +18,7 @@ use saphyr_parser::Span;
 use crate::{
     core::parser::{
         YamlInclude,
-        common::{Marked, Parser},
+        common::{Marked, Parser, SourceLocation},
         helpers,
         positions::types::{InstructionTemplate, InstructionTemplateEnum},
         sol_types::{self, YamlSolValue},
@@ -34,7 +35,6 @@ pub struct PositionParser {
     root_path: PathBuf,
     token_list: TokenList,
     helpers_list: HelpersList,
-    allow_missing_accounting: bool,
     _source: String,
     template_regex: Regex,
     source_with_includes: String,
@@ -80,16 +80,10 @@ impl PositionParser {
             root_path,
             token_list,
             helpers_list,
-            allow_missing_accounting: false,
             _source: source,
             template_regex: Regex::new(r"\$\{(\w+)\.(\w+)(?:\.(\w*))?\}").expect("is valid regex"),
             source_with_includes: content,
         })
-    }
-
-    pub fn with_makina_lite(mut self, makina_lite: bool) -> Self {
-        self.allow_missing_accounting = makina_lite;
-        self
     }
 
     /// Parse a position from a file.
@@ -265,6 +259,7 @@ impl PositionParser {
             .as_sequence()
             .ok_or(self.error(root.span, "positions must be a sequence"))?;
 
+        let source = Arc::new(self.source_with_includes.clone());
         let mut vec = Vec::new();
         for position in positions_seq {
             let position_vars = self.position_vars(position, templates)?;
@@ -275,36 +270,6 @@ impl PositionParser {
             let position_tokens = self.position_tokens(position)?;
             let instructions = self.instructions(position, templates)?;
 
-            // if there are only harvest instructions there might be no accounting
-            let is_harvest_only = instructions.len()
-                == instructions
-                    .iter()
-                    .filter(|inst| inst.instruction_type == InstructionType::Harvest)
-                    .count();
-
-            let accounting_count = instructions
-                .iter()
-                .filter(|inst| inst.instruction_type == InstructionType::Accounting)
-                .count();
-
-            if !self.allow_missing_accounting && accounting_count != 1 && !is_harvest_only {
-                return Err(self
-                    .error(
-                        position.span,
-                        "position must have exactly one accounting instruction",
-                    )
-                    .into());
-            }
-
-            if self.allow_missing_accounting && accounting_count > 1 {
-                return Err(self
-                    .error(
-                        position.span,
-                        "Makina Lite position must have at most one accounting instruction",
-                    )
-                    .into());
-            }
-
             vec.push(Position {
                 id: self.position_id(position)?,
                 group_id: self.position_group_id(position)?,
@@ -312,6 +277,11 @@ impl PositionParser {
                 description: self.position_description(position)?,
                 instructions,
                 global_tags: self.position_tags(position)?,
+                location: Some(SourceLocation {
+                    name: self.root_path.to_string_lossy().into_owned(),
+                    source: source.clone(),
+                    span: position.span,
+                }),
             });
 
             // Remove position vars after processing this position
@@ -949,8 +919,6 @@ impl Parser for PositionParser {
 mod tests {
     use alloy::{dyn_abi::DynSolValue, primitives::address};
 
-    use crate::core::parser::common::ParserError;
-
     use super::*;
 
     #[test]
@@ -1085,66 +1053,6 @@ mod tests {
             pos1_token.value.as_address().unwrap(),
             pos2_token.value.as_address().unwrap()
         );
-    }
-
-    #[test]
-    fn test_position_with_two_accounting_instructions() {
-        let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_two_accounting.yaml"),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
-            None,
-        )
-        .unwrap();
-
-        let err: ParserError = parser.parse().unwrap_err().downcast().unwrap();
-        assert!(err.msg().contains("exactly one accounting instruction"));
-    }
-
-    #[test]
-    fn test_position_without_accounting_instructions() {
-        let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_without_accounting.yaml"),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
-            None,
-        )
-        .unwrap();
-
-        let err: ParserError = parser.parse().unwrap_err().downcast().unwrap();
-        assert!(err.msg().contains("exactly one accounting instruction"));
-    }
-
-    #[test]
-    fn test_makina_lite_position_without_accounting_instructions() {
-        let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_without_accounting.yaml"),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
-            None,
-        )
-        .unwrap()
-        .with_makina_lite(true);
-
-        let root = parser.parse().unwrap();
-        assert_eq!(root.positions[0].instructions.len(), 1);
-        assert!(
-            root.positions[0]
-                .instructions
-                .iter()
-                .all(|inst| inst.instruction_type != InstructionType::Accounting)
-        );
-    }
-
-    #[test]
-    fn test_makina_lite_position_with_two_accounting_instructions() {
-        let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_two_accounting.yaml"),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
-            None,
-        )
-        .unwrap()
-        .with_makina_lite(true);
-
-        let err: ParserError = parser.parse().unwrap_err().downcast().unwrap();
-        assert!(err.msg().contains("at most one accounting instruction"));
     }
 
     #[test]

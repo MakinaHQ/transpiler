@@ -6,7 +6,7 @@ use alloy::primitives::Address;
 use crate::types::InstructionType;
 use crate::{
     core::{
-        codegen::{lower_instruction, lower_program},
+        codegen::lower_program,
         ir,
         parser::{
             blueprint::{
@@ -17,16 +17,17 @@ use crate::{
         },
     },
     token_list::TokenInfo,
-    types::{InputType, MetaTypeData, NamedMakinaInstruction, Rootfile},
+    types::{InputType, MetaTypeData, Rootfile},
 };
 
 /// Transpile positions into a makina rootfile. Include tokens used in the transpilation.
-/// Returns a [Rootfile] on success.
+/// `lite` applies the Makina Lite accounting rule. Returns a [Rootfile] on success.
 pub fn get_rootfile_from_positions(
     positions: &[Position],
     tokens_used: &BTreeMap<String, TokenInfo>,
+    lite: bool,
 ) -> miette::Result<Rootfile> {
-    lower_program(&bind_program(positions, tokens_used)?)
+    lower_program(&bind_program(positions, tokens_used)?, lite)
 }
 
 pub fn bind_program(
@@ -42,16 +43,6 @@ pub fn bind_program(
     })
 }
 
-pub fn create_rootfile_instructions(
-    position: &Position,
-) -> miette::Result<Vec<NamedMakinaInstruction>> {
-    bind_position(position)?
-        .instructions
-        .iter()
-        .map(lower_instruction)
-        .collect()
-}
-
 fn bind_position(position: &Position) -> miette::Result<ir::Position> {
     let instructions = position
         .instructions
@@ -59,18 +50,19 @@ fn bind_position(position: &Position) -> miette::Result<ir::Position> {
         .map(|inst| bind_instruction(position, inst))
         .collect::<miette::Result<Vec<_>>>()?;
 
-    for (action, tag) in &position.global_tags {
-        if !instructions.iter().any(|i| &i.name == action) {
-            return Err(miette!(
-                "invalid tag \"{tag}:{action}\", no action with name \"{action}\" exists"
-            ));
-        }
-    }
+    let unmatched_tags = position
+        .global_tags
+        .iter()
+        .filter(|(action, _)| !instructions.iter().any(|i| &i.name == action))
+        .cloned()
+        .collect();
 
     Ok(ir::Position {
         id: position.id,
         group_id: position.group_id,
         instructions,
+        unmatched_tags,
+        location: position.location.clone(),
     })
 }
 
@@ -360,7 +352,7 @@ mod test {
         core::codegen::codegen,
         core::parser::blueprint::BlueprintInput,
         core::parser::positions::types::{InstructionDefinition, SolValue},
-        types::{InputSlotType, InputType, InstructionType},
+        types::{InputSlotType, InputType, InstructionType, NamedMakinaInstruction},
     };
     use alloy::{
         dyn_abi::{DynSolType, DynSolValue},
@@ -368,6 +360,13 @@ mod test {
     };
 
     use super::*;
+
+    fn create_rootfile_instructions(
+        position: &Position,
+    ) -> miette::Result<Vec<NamedMakinaInstruction>> {
+        get_rootfile_from_positions(std::slice::from_ref(position), &BTreeMap::new(), true)
+            .map(|rootfile| rootfile.all_instructions())
+    }
 
     #[test]
     fn lowers_retained_program_without_sources() {
@@ -407,6 +406,7 @@ mod test {
                 position_tokens: vec![],
                 description: None,
                 global_tags: vec![],
+                location: None,
             },
         );
 
@@ -436,7 +436,7 @@ mod test {
             ]
         );
 
-        let rootfile = lower_program(&program).unwrap();
+        let rootfile = lower_program(&program, false).unwrap();
         let keys: Vec<_> = rootfile
             .all_instructions()
             .into_iter()
@@ -526,6 +526,7 @@ mod test {
                 },
             }],
             global_tags: vec![],
+            location: None,
         };
         let error = |blueprint: &Blueprint, position: &Position| {
             bind(blueprint, &position.instructions[0], position)
@@ -665,6 +666,7 @@ mod test {
             description: None,
             instructions: vec![inst],
             global_tags: vec![],
+            location: None,
         };
         let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
         assert_eq!(bound.description, None);
@@ -790,6 +792,7 @@ mod test {
                 ("balance".into(), "balance tag".into()),
                 ("account".into(), "account tag".into()),
             ],
+            location: None,
         };
         let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
         assert_eq!(bound.description.as_deref(), Some("position description"));
@@ -886,6 +889,7 @@ mod test {
             description: None,
             instructions: vec![inst],
             global_tags: vec![("deposit".to_string(), "test_tag".to_string())],
+            location: None,
         };
 
         let transpiled = create_rootfile_instructions(&pos).unwrap();
@@ -937,6 +941,7 @@ mod test {
             description: None,
             instructions: vec![inst],
             global_tags: vec![("unknown".to_string(), "test_tag".to_string())],
+            location: None,
         };
 
         let err = create_rootfile_instructions(&pos).unwrap_err().to_string();
@@ -1016,22 +1021,23 @@ mod test {
             description: None,
             instructions: vec![management_inst, accounting_inst],
             global_tags: vec![],
+            location: None,
         };
 
         // Call create_rootfile_instructions
         let transpiled = create_rootfile_instructions(&pos).unwrap();
         assert_eq!(transpiled.len(), 2);
 
-        // First instruction is Management - should have empty position_tokens
-        let management_result = &transpiled[0];
+        // Management instruction - should have empty position_tokens
+        let management_result = &transpiled[1];
         assert_eq!(management_result.instruction_name, "deposit");
         assert!(
             management_result.inner.position_tokens.is_empty(),
             "Management instruction should have empty position_tokens"
         );
 
-        // Second instruction is Accounting - should have the position's tokens
-        let accounting_result = &transpiled[1];
+        // Accounting instruction - should have the position's tokens
+        let accounting_result = &transpiled[0];
         assert_eq!(accounting_result.instruction_name, "account");
         assert_eq!(
             accounting_result.inner.position_tokens, position_tokens,

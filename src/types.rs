@@ -42,19 +42,23 @@ impl From<InputSlotType> for DynSolType {
     }
 }
 
-impl From<DynSolType> for InputSlotType {
-    fn from(ty: DynSolType) -> Self {
-        match ty {
+impl TryFrom<DynSolType> for InputSlotType {
+    type Error = eyre::Report;
+
+    fn try_from(ty: DynSolType) -> eyre::Result<Self> {
+        Ok(match ty {
             DynSolType::Uint(_) => InputSlotType::Uint,
             DynSolType::Int(_) => InputSlotType::Int,
             DynSolType::Address => InputSlotType::Address,
             DynSolType::Bytes => InputSlotType::Bytes,
             DynSolType::String => InputSlotType::String,
             DynSolType::Bool => InputSlotType::Bool,
-            DynSolType::Array(inner) => InputSlotType::Array(Box::new(InputSlotType::from(*inner))),
+            DynSolType::Array(inner) => {
+                InputSlotType::Array(Box::new(InputSlotType::try_from(*inner)?))
+            }
             DynSolType::FixedBytes(32) => InputSlotType::FixedBytes32,
-            _ => panic!("unsupported type: {ty:?}"),
-        }
+            _ => return Err(eyre!("unsupported input slot type {ty}")),
+        })
     }
 }
 
