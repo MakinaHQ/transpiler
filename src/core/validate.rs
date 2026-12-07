@@ -77,7 +77,7 @@ mod test {
                 common::ParserError,
                 positions::{parser::PositionParser, types::Root},
             },
-            transpiler::{bind_program, get_rootfile_from_positions},
+            transpiler::bind_program,
         },
         types::InstructionType,
     };
@@ -94,7 +94,7 @@ mod test {
     }
 
     fn compile(root: &Root, lite: bool) -> miette::Result<usize> {
-        get_rootfile_from_positions(&root.positions, &root.tokens, lite)
+        lower_program(&bind_program(&root.positions, &root.tokens)?, lite)
             .map(|rootfile| rootfile.all_instructions().len())
     }
 
