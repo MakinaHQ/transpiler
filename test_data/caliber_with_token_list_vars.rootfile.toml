@@ -1,0 +1,110 @@
+# this is a generated file - do not edit manually
+# root: 0x6c941be98ecb8b4eec5c2dec67e451ec65a6be62d76c9ffb31b5cb524fe5e5bd
+
+[tokens."${token_list.mainnet.DETH}"]
+chainId = 1
+address = "0x871ab8e36cae9af35c6a3488b049965233deb7ed"
+name = "Dialectic ETH"
+decimals = 18
+symbol = "DETH"
+
+[tokens."${token_list.mainnet.DUSD}"]
+chainId = 1
+address = "0x1e33e98af620f1d563fcd3cfd3c75ace841204ef"
+name = "Dialectic USD"
+decimals = 18
+symbol = "DUSD"
+
+[instructions.aavev3.account.deth]
+position_id = "123456789012345678901234567890123456789"
+description = "Deposit DETH"
+is_debt = false
+group_id = "0"
+instruction_type = 1
+affected_tokens = ["0x871ab8e36cae9af35c6a3488b049965233deb7ed"]
+position_tokens = []
+commands = ["0x70a082310102ff000000000098c23e9d8f34fefb1b7bd6a91b7ff122f4e16f5c"]
+state = [
+  "0x",
+  "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "0x000000000000000000000000d1da9924c8ea15a8e35951b4702aa4937a9dd70a",
+]
+bitmap = "127605887595351923798765477786913079296"
+inputs_slots = []
+
+[instructions.aavev3.account.dusd]
+position_id = "241963968685402655309198654686298022078"
+description = "Deposit DUSD"
+is_debt = false
+group_id = "0"
+instruction_type = 1
+affected_tokens = ["0x1e33e98af620f1d563fcd3cfd3c75ace841204ef"]
+position_tokens = []
+commands = ["0x70a082310102ff00000000004d5f47fa6a74757f35c14fd3a6ef8e3c9bc514e8"]
+state = [
+  "0x",
+  "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "0x000000000000000000000000d1da9924c8ea15a8e35951b4702aa4937a9dd70a",
+]
+bitmap = "127605887595351923798765477786913079296"
+inputs_slots = []
+
+[instructions.aavev3.deposit.deth]
+position_id = "123456789012345678901234567890123456789"
+description = "Deposit DETH"
+is_debt = false
+group_id = "0"
+instruction_type = 0
+affected_tokens = ["0x871ab8e36cae9af35c6a3488b049965233deb7ed"]
+position_tokens = []
+commands = [
+  "0x095ea7b3010100ff000000ff871ab8e36cae9af35c6a3488b049965233deb7ed",
+  "0x617ba0370102000304ff00ff87870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
+]
+state = [
+  "0x99a8daf1b71f292524ef087d2fc434cdacbce67100d981ca25cecd529417368e",
+  "0x00000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
+  "0x000000000000000000000000871ab8e36cae9af35c6a3488b049965233deb7ed",
+  "0x000000000000000000000000d1da9924c8ea15a8e35951b4702aa4937a9dd70a",
+  "0x0000000000000000000000000000000000000000000000000000000000000000",
+]
+bitmap = "159507359494189904748456847233641349120"
+
+[[instructions.aavev3.deposit.deth.inputs_slots]]
+index = 0
+name = "amount_in"
+description = "The amount of tokens to add as collateral"
+type = "Uint"
+
+[instructions.aavev3.deposit.deth.inputs_slots.input_type.amount]
+token = "0x871ab8e36cae9af35c6a3488b049965233deb7ed"
+
+[instructions.aavev3.deposit.dusd]
+position_id = "241963968685402655309198654686298022078"
+description = "Deposit DUSD"
+is_debt = false
+group_id = "0"
+instruction_type = 0
+affected_tokens = ["0x1e33e98af620f1d563fcd3cfd3c75ace841204ef"]
+position_tokens = []
+commands = [
+  "0x095ea7b3010100ff000000ff1e33e98af620f1d563fcd3cfd3c75ace841204ef",
+  "0x617ba0370102000304ff00ff87870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
+]
+state = [
+  "0x99a8daf1b71f292524ef087d2fc434cdacbce67100d981ca25cecd529417368e",
+  "0x00000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
+  "0x0000000000000000000000001e33e98af620f1d563fcd3cfd3c75ace841204ef",
+  "0x000000000000000000000000d1da9924c8ea15a8e35951b4702aa4937a9dd70a",
+  "0x0000000000000000000000000000000000000000000000000000000000000000",
+]
+bitmap = "159507359494189904748456847233641349120"
+
+[[instructions.aavev3.deposit.dusd.inputs_slots]]
+index = 0
+name = "amount_in"
+description = "The amount of tokens to add as collateral"
+type = "Uint"
+
+[instructions.aavev3.deposit.dusd.inputs_slots.input_type.amount]
+token = "0x1e33e98af620f1d563fcd3cfd3c75ace841204ef"
