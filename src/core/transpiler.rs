@@ -393,14 +393,11 @@ mod test {
             fs::create_dir_all(dest.parent().unwrap()).unwrap();
             fs::copy(Path::new("test_data").join(file), dest).unwrap();
         }
-        let mut parsed = PositionParser::new(
-            dir.join(caliber),
-            Some(dir.join("token_lists/test.json")),
-            None,
-        )
-        .unwrap()
-        .parse()
-        .unwrap();
+        let mut parsed =
+            PositionParser::new(dir.join(caliber), Some(dir.join("token_lists/test.json")))
+                .unwrap()
+                .parse()
+                .unwrap();
         let id = parsed.positions[0].id;
         parsed.positions[1].id = id;
         parsed.positions.insert(

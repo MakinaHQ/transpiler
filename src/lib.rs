@@ -3,7 +3,6 @@ pub mod cli;
 pub mod core;
 pub mod errors;
 pub mod etherscan;
-pub mod helpers_list;
 pub mod merkletree;
 pub mod meta_sol_types;
 pub mod token_list;
@@ -57,12 +56,7 @@ fn read_rootfile(path: &Path) -> miette::Result<Rootfile> {
 
 /// Runs the frontend on the CLI's input files, then lowers the program to a rootfile.
 fn compile(cli: &cli::Cli) -> miette::Result<(Frontend, Rootfile)> {
-    let frontend = program_from_yaml(
-        &cli.input_file,
-        cli.token_list.as_deref(),
-        cli.helpers.as_deref(),
-        cli.lite,
-    )?;
+    let frontend = program_from_yaml(&cli.input_file, cli.token_list.as_deref(), cli.lite)?;
     let rootfile = lower_program(&frontend.program, cli.lite)?;
     Ok((frontend, rootfile))
 }

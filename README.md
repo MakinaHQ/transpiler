@@ -26,16 +26,10 @@ When using token lists:
 cargo run -p transpiler -- -i input.yaml -o rootfile.toml -t token_list.json
 ```
 
-When using helper contracts:
-
-```bash
-cargo run -p transpiler -- -i input.yaml -o rootfile.toml --helpers helpers.json
-```
-
 Example with test data:
 
 ```bash
-cargo run -p transpiler -- -i test_data/caliber_with_helpers_vars.yaml -o output.toml -t test_data/token_lists/test.json --helpers test_data/helpers/test.json
+cargo run -p transpiler -- -i test_data/caliber_with_token_list_vars.yaml -o output.toml -t test_data/token_lists/test.json
 ```
 
 ## DSL Format
@@ -53,7 +47,6 @@ The transpiler supports template variables that can be used throughout YAML file
 
 - `${config.<name>}` - Reference config values
 - `${token_list.<chain>.<symbol>}` - Reference token addresses from a token list
-- `${helpers.<chain>.<name>}` - Reference helper contract addresses from a helpers list
 - `${position.<var>}` - Reference position-level variables
 
 The transpiler outputs TOML rootfiles that can be used to interact with the caliber contracts.
