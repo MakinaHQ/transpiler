@@ -117,9 +117,6 @@ pub struct MakinaInstruction {
     pub position_id: U256,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(default = "Vec::default")]
-    pub tags: Vec<String>,
     pub is_debt: bool,
     #[serde(with = "alloy::serde::displayfromstr")]
     pub group_id: U256,

@@ -34,11 +34,6 @@ pub fn validate_program(program: &ir::Program, lite: bool) -> miette::Result<()>
                  found {accounting}"
             )));
         }
-        if let Some((action, tag)) = position.unmatched_tags.first() {
-            return Err(error(format!(
-                "invalid tag \"{tag}:{action}\", no action with name \"{action}\" exists"
-            )));
-        }
     }
     check_unique_keys(program)
 }
@@ -174,23 +169,5 @@ mod test {
                 .len(),
             4
         );
-    }
-
-    #[test]
-    fn rejects_unmatched_tags() {
-        let mut root = parse("caliber_with_token_list_vars.yaml");
-        root.positions[1].global_tags = vec![("deposit".into(), "ok".into())];
-        assert_eq!(compile(&root, false).unwrap(), 4);
-
-        root.positions[1]
-            .global_tags
-            .push(("withdraw".into(), "bad".into()));
-        assert!(located_error(compile(&root, false)).contains("invalid tag \"bad:withdraw\""));
-
-        let mut program = bind_program(&root.positions, &root.tokens).unwrap();
-        program.positions[1].location = None;
-        let err = lower_program(&program, false).unwrap_err().to_string();
-        assert!(err.contains("positions[1] (id 123456789012345678901234567890123456789)"));
-        assert!(err.contains("invalid tag \"bad:withdraw\""));
     }
 }

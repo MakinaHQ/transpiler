@@ -27,8 +27,6 @@ pub struct Position {
     pub id: U256,
     pub group_id: U256,
     pub instructions: Vec<Instruction>,
-    /// `(action, tag)` pairs whose action names no instruction of this position.
-    pub unmatched_tags: Vec<(String, String)>,
     pub location: Option<SourceLocation>,
 }
 
@@ -45,7 +43,6 @@ pub struct Instruction {
     pub affected_tokens: Vec<Address>,
     pub position_tokens: Vec<Address>,
     pub description: Option<String>,
-    pub tags: Vec<String>,
     pub action: Action,
 }
 

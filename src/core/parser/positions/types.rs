@@ -35,20 +35,7 @@ pub struct Position {
     pub position_tokens: Vec<Address>,
     pub description: Option<String>,
     pub instructions: Vec<Instruction>,
-    pub global_tags: Vec<(String, String)>,
     pub location: Option<SourceLocation>,
-}
-
-impl Position {
-    /// Returns all tags that match a given instruction name.
-    pub fn get_tags(&self, name: &str) -> Vec<String> {
-        self.global_tags
-            .iter()
-            .filter(|(action, _)| action == name)
-            .map(|(_, tag)| tag)
-            .cloned()
-            .collect()
-    }
 }
 
 #[derive(Debug)]
