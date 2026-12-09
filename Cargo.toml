@@ -36,6 +36,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 
 # toml
 toml = "0.8.20"
+toml_edit = { version = "0.22.27", features = ["serde", "display"] }
 
 # rate limiting
 governor = "0.10.1"
@@ -50,9 +51,6 @@ tracing-subscriber = { version = "0.3.19", features = ["env-filter", "json"] }
 
 # weiroll
 weiroll = { git = "https://github.com/MakinaHQ/weiroll-rs.git", rev = "55e33f61150c0ffb53d8b3261824a201dda128c7" }
-
-# formatting
-dprint-plugin-toml = "0.7.0"
 
 # general
 itertools = "0.14.0"
