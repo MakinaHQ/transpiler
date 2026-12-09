@@ -254,7 +254,7 @@ impl BlueprintParser {
                         .or(Err(self.error(key.span, "invalid meta type")))?;
 
                     if prop_names.len() != tuple.len() {
-                        return Err(self.error(value.span, "properties do not match tuple"))?;
+                        Err(self.error(value.span, "properties do not match tuple"))?;
                     }
 
                     for (prop_name, prop_type) in prop_names.into_iter().zip(tuple) {
@@ -448,7 +448,7 @@ impl BlueprintParser {
                 let key = format!("${{returns.{}}}", name.inner);
 
                 if templates.contains_key(&key) {
-                    return Err(self.error(name.span, "duplicate return name"))?;
+                    Err(self.error(name.span, "duplicate return name"))?;
                 }
 
                 let r#type = self.get_type(return_field, "type")?;
@@ -532,7 +532,7 @@ impl BlueprintParser {
         match r#type.inner {
             DynSolType::Tuple(inner) => {
                 if sequence.len() != inner.len() {
-                    return Err(self
+                    Err(self
                         .error(value_field, "does not match tuple length")
                         .with_second_location(r#type.span, "defined here"))?;
                 }
@@ -546,7 +546,7 @@ impl BlueprintParser {
             }
             DynSolType::FixedArray(_, length) => {
                 if sequence.len() != length {
-                    return Err(self
+                    Err(self
                         .error(value_field, "does not match fixed array length")
                         .with_second_location(r#type.span, "defined here"))?;
                 }
@@ -610,7 +610,7 @@ impl BlueprintParser {
 
         let template = self.parse_template_str(value_field)?;
         if !["returns", "input_slots", "constants", "inputs"].contains(&*template.source) {
-            return Err(self.error(template.source, "unknown source"))?;
+            Err(self.error(template.source, "unknown source"))?;
         }
 
         let key = value_field
@@ -623,7 +623,7 @@ impl BlueprintParser {
             .ok_or_else(|| self.error(template.name.span, "unknown name"))?;
 
         if value.as_type() != &r#type.inner {
-            return Err(self
+            Err(self
                 .error(value_field, "has unexpected type")
                 .with_second_location(r#type.span, "expected type"))?;
         }
@@ -639,7 +639,7 @@ impl BlueprintParser {
         let parsed = self.parse_template(field, templates)?;
 
         if parsed.as_type() != &DynSolType::Address {
-            return Err(self.error(field, "target must be address"))?;
+            Err(self.error(field, "target must be address"))?;
         }
 
         let target = match parsed {
@@ -689,7 +689,7 @@ impl BlueprintParser {
                 }
                 BlueprintTemplate::Raw(raw) => {
                     if raw.r#type.is_dynamic() {
-                        return Err(self.error(elem.span, "must be scalar type"))?;
+                        Err(self.error(elem.span, "must be scalar type"))?;
                     }
                     BlueprintReservedSlot::Scalar(BlueprintValue {
                         value: raw.value,
@@ -720,7 +720,7 @@ impl BlueprintParser {
         // - CustomStructs (used for meta types like SwapData)
         let is_allowed_dynamic = matches!(r#type.inner, DynSolType::Bytes | DynSolType::String);
         if r#type.is_dynamic() && !r#type.has_custom_struct() && !is_allowed_dynamic {
-            return Err(self.error(r#type.span, "must be scalar type"))?;
+            Err(self.error(r#type.span, "must be scalar type"))?;
         }
 
         let description = self

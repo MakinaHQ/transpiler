@@ -106,10 +106,9 @@ impl YamlInclude {
 
         let result = match normalized_path.extension() {
             Some(ext) if ext == "yaml" || ext == "yml" => {
-                match YamlInclude::new_node(normalized_path, Some(self.seen_paths.clone())) {
-                    Ok(preprocessor) => preprocessor.parse()?,
-                    Err(e) => return Err(e),
-                }
+                let preprocessor =
+                    YamlInclude::new_node(normalized_path, Some(self.seen_paths.clone()))?;
+                preprocessor.parse()?
             }
             _ => {
                 return Err(ParserError::UnsupportedFileExtension(

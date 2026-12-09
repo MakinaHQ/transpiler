@@ -70,11 +70,19 @@ impl ParserError {
 }
 
 /// Where a position is declared, so checks after parsing can still point at its YAML.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SourceLocation {
     pub name: String,
     pub source: Arc<String>,
     pub span: Span,
+}
+
+/// Prints only the file name: `source` is the YAML after `!include` expansion, so
+/// neither it nor `span`'s line numbers match the file on disk.
+impl std::fmt::Debug for SourceLocation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
 }
 
 impl SourceLocation {
