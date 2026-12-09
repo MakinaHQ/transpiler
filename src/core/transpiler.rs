@@ -1,12 +1,12 @@
 use miette::{WrapErr, miette};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::path::{Path, PathBuf};
 
 use alloy::primitives::Address;
 
 use crate::types::InstructionType;
 use crate::{
     core::{
-        codegen::lower_program,
         ir,
         parser::{
             blueprint::{
@@ -17,37 +17,40 @@ use crate::{
         },
     },
     token_list::TokenInfo,
-    types::{InputType, MetaTypeData, Rootfile},
+    types::{InputType, MetaTypeData},
 };
 
-/// Transpile positions into a makina rootfile. Include tokens used in the transpilation.
-/// `lite` applies the Makina Lite accounting rule. Returns a [Rootfile] on success.
-pub fn get_rootfile_from_positions(
-    positions: &[Position],
-    tokens_used: &BTreeMap<String, TokenInfo>,
-    lite: bool,
-) -> miette::Result<Rootfile> {
-    lower_program(&bind_program(positions, tokens_used)?, lite)
-}
-
+/// Binds every instruction of `positions` to its blueprint. Each blueprint is loaded once
+/// per call, keyed by the path the parser resolved.
 pub fn bind_program(
     positions: &[Position],
     tokens_used: &BTreeMap<String, TokenInfo>,
 ) -> miette::Result<ir::Program> {
+    let mut blueprints = HashMap::new();
     Ok(ir::Program {
         positions: positions
             .iter()
-            .map(bind_position)
+            .map(|position| bind_position(position, &mut blueprints))
             .collect::<miette::Result<_>>()?,
         tokens: tokens_used.clone(),
     })
 }
 
-fn bind_position(position: &Position) -> miette::Result<ir::Position> {
+fn bind_position(
+    position: &Position,
+    blueprints: &mut HashMap<PathBuf, Blueprint>,
+) -> miette::Result<ir::Position> {
     let instructions = position
         .instructions
         .iter()
-        .map(|inst| bind_instruction(position, inst))
+        .map(|inst| {
+            let path = &inst.definition.blueprint_path;
+            let blueprint = match blueprints.entry(path.clone()) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(load_blueprint(path)?),
+            };
+            bind(blueprint, inst, position)
+        })
         .collect::<miette::Result<Vec<_>>>()?;
 
     let unmatched_tags = position
@@ -66,19 +69,8 @@ fn bind_position(position: &Position) -> miette::Result<ir::Position> {
     })
 }
 
-fn bind_instruction(position: &Position, inst: &Instruction) -> miette::Result<ir::Instruction> {
-    // get the blueprint of the instruction
-    // we exit early and print the error to get nice diagnostics
-    // this can be removed once the general parser also returns miette::Report
-    let blueprint = match BlueprintParser::new(&inst.definition.blueprint_path)?.parse() {
-        Ok(blueprint) => blueprint,
-        Err(err) => {
-            eprintln!("{err:?}");
-            return Err(miette!("aborting"));
-        }
-    };
-
-    bind(&blueprint, inst, position)
+fn load_blueprint(path: &Path) -> miette::Result<Blueprint> {
+    BlueprintParser::new(path)?.parse()
 }
 
 /// Resolves the names an instruction's blueprint action refers to (inputs, returns, input
@@ -349,10 +341,10 @@ mod test {
     use std::str::FromStr;
 
     use crate::{
-        core::codegen::codegen,
+        core::codegen::{codegen, lower_program},
         core::parser::blueprint::BlueprintInput,
         core::parser::positions::types::{InstructionDefinition, SolValue},
-        types::{InputSlotType, InputType, InstructionType, NamedMakinaInstruction},
+        types::{InputSlotType, InputType, InstructionType, NamedMakinaInstruction, Rootfile},
     };
     use alloy::{
         dyn_abi::{DynSolType, DynSolValue},
@@ -361,11 +353,25 @@ mod test {
 
     use super::*;
 
+    fn bind_instruction(
+        position: &Position,
+        inst: &Instruction,
+    ) -> miette::Result<ir::Instruction> {
+        bind(
+            &load_blueprint(&inst.definition.blueprint_path)?,
+            inst,
+            position,
+        )
+    }
+
     fn create_rootfile_instructions(
         position: &Position,
     ) -> miette::Result<Vec<NamedMakinaInstruction>> {
-        get_rootfile_from_positions(std::slice::from_ref(position), &BTreeMap::new(), true)
-            .map(|rootfile| rootfile.all_instructions())
+        lower_program(
+            &bind_program(std::slice::from_ref(position), &BTreeMap::new())?,
+            true,
+        )
+        .map(|rootfile| rootfile.all_instructions())
     }
 
     #[test]
@@ -411,6 +417,11 @@ mod test {
         );
 
         let program = bind_program(&parsed.positions, &parsed.tokens).unwrap();
+        for (position, bound) in parsed.positions.iter().zip(&program.positions) {
+            for (inst, bound) in position.instructions.iter().zip(&bound.instructions) {
+                assert_eq!(bind_instruction(position, inst).unwrap(), *bound);
+            }
+        }
         drop(parsed);
         fs::remove_dir_all(dir).unwrap();
 

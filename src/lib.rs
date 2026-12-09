@@ -9,8 +9,8 @@ pub mod meta_sol_types;
 pub mod token_list;
 pub mod types;
 
-use core::parser::positions::parser::PositionParser;
-use core::transpiler::get_rootfile_from_positions;
+use core::codegen::lower_program;
+use core::frontend::{Frontend, program_from_yaml};
 use std::path::{Path, PathBuf};
 
 use eyre::eyre;
@@ -18,19 +18,18 @@ use miette::miette;
 
 use crate::check::Check;
 use crate::cli::Command;
-use crate::errors::Error;
 use crate::errors::Result;
 use crate::types::Rootfile;
 
 pub async fn run(cli: &cli::Cli) -> miette::Result<()> {
     match cli.command() {
         Command::Transpile => {
-            let (_, rootfile) = parse_input_files(cli)?;
+            let rootfile = compile(cli)?.1;
             write_rootfile(&rootfile, &cli.output_file).map_err(|err| miette!("{}", err))
         }
         Command::Check { github_errors } => {
-            let (parsed, _) = parse_input_files(cli)?;
-            let check = Check::new(cli.input_file.clone(), parsed, github_errors);
+            let root = compile(cli)?.0.root;
+            let check = Check::new(cli.input_file.clone(), root, github_errors);
             check
                 .all_addresses_verified()
                 .await
@@ -40,7 +39,7 @@ pub async fn run(cli: &cli::Cli) -> miette::Result<()> {
             let rootfile = if let Some(path) = rootfile {
                 read_rootfile(&path)?
             } else {
-                parse_input_files(cli)?.1
+                compile(cli)?.1
             };
             println!("{}", rootfile.root());
             Ok(())
@@ -56,51 +55,16 @@ fn read_rootfile(path: &Path) -> miette::Result<Rootfile> {
         .map_err(|err| miette!("could not parse rootfile {}: {}", path.display(), err))
 }
 
-/// Parse and validate input files, returning the parsed positions and rootfile.
-fn parse_input_files(
-    cli: &cli::Cli,
-) -> miette::Result<(core::parser::positions::types::Root, Rootfile)> {
-    if !cli.input_file.is_file() {
-        return Err(Error::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("input file {} not found", cli.input_file.display()),
-        )))
-        .map_err(|err| miette!("{}", err));
-    }
-
-    if let Some(token_list_path) = &cli.token_list
-        && !token_list_path.is_file()
-    {
-        return Err(Error::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("token list file {} not found", token_list_path.display()),
-        )))
-        .map_err(|err| miette!("{}", err));
-    }
-
-    // verify the helpers list path exists, if provided
-    if let Some(helpers_path) = &cli.helpers
-        && !helpers_path.is_file()
-    {
-        return Err(Error::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("helpers list file {} not found", helpers_path.display()),
-        )))
-        .map_err(|err| miette!("{}", err));
-    }
-
-    let parsed = PositionParser::new(
-        cli.input_file.clone(),
-        cli.token_list.clone(),
-        cli.helpers.clone(),
-    )?
-    .parse()
-    .map_err(|err| miette!("{:?}", err))?;
-
-    let rootfile = get_rootfile_from_positions(&parsed.positions, &parsed.tokens, cli.lite)
-        .map_err(|err| miette!("{:?}", err))?;
-
-    Ok((parsed, rootfile))
+/// Runs the frontend on the CLI's input files, then lowers the program to a rootfile.
+fn compile(cli: &cli::Cli) -> miette::Result<(Frontend, Rootfile)> {
+    let frontend = program_from_yaml(
+        &cli.input_file,
+        cli.token_list.as_deref(),
+        cli.helpers.as_deref(),
+        cli.lite,
+    )?;
+    let rootfile = lower_program(&frontend.program, cli.lite)?;
+    Ok((frontend, rootfile))
 }
 
 /// Writes formatted rootfile to path
