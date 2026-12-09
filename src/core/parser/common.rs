@@ -77,11 +77,11 @@ pub struct SourceLocation {
     pub span: Span,
 }
 
-/// Prints `file:line:column` instead of repeating the whole source file.
+/// Prints only the file name: `source` is the YAML after `!include` expansion, so
+/// neither it nor `span`'s line numbers match the file on disk.
 impl std::fmt::Debug for SourceLocation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let start = self.span.start;
-        write!(f, "{}:{}:{}", self.name, start.line(), start.col() + 1)
+        f.write_str(&self.name)
     }
 }
 

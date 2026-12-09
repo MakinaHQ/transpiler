@@ -217,7 +217,7 @@ mod tests {
         );
         assert_eq!(
             format!("{:?}", program.positions[1].location.as_ref().unwrap()),
-            "test_data/caliber_with_token_list_vars.yaml:44:5"
+            "test_data/caliber_with_token_list_vars.yaml"
         );
 
         let [deposit, account] = &program.positions[0].instructions[..] else {
