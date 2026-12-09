@@ -14,6 +14,9 @@ pub enum Command {
         #[arg(long)]
         rootfile: Option<PathBuf>,
     },
+    /// Print the bound, validated program IR of an input file without lowering it.
+    /// Debug output only: the format is not stable and cannot be read back.
+    Ir,
 }
 
 #[derive(Parser)]

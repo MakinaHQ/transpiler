@@ -70,11 +70,19 @@ impl ParserError {
 }
 
 /// Where a position is declared, so checks after parsing can still point at its YAML.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SourceLocation {
     pub name: String,
     pub source: Arc<String>,
     pub span: Span,
+}
+
+/// Prints `file:line:column` instead of repeating the whole source file.
+impl std::fmt::Debug for SourceLocation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let start = self.span.start;
+        write!(f, "{}:{}:{}", self.name, start.line(), start.col() + 1)
+    }
 }
 
 impl SourceLocation {
