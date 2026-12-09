@@ -182,7 +182,7 @@ impl Planner {
         }
 
         let mut args = vec![];
-        for arg in extra_args.iter().chain(in_args.into_iter()) {
+        for arg in extra_args.iter().chain(in_args) {
             let slots = Self::get_slots(arg, return_slot_map, literal_slot_map)?;
             args.extend(slots);
         }
