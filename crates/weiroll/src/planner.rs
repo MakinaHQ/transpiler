@@ -17,6 +17,9 @@ use std::collections::{HashMap, HashSet};
 
 type CommandKey = DefaultKey;
 
+/// An extended command word holds at most this many argument indices.
+const MAX_ARG_INDICES: usize = 32;
+
 #[derive(Debug, Default, Clone)]
 pub struct Planner {
     commands: HopSlotMap<CommandKey, Command>,
@@ -191,11 +194,18 @@ impl Planner {
         let mut encoded_commands = vec![];
 
         // Build commands, and add state entries as needed
-        for (cmd_key, command) in &self.commands {
+        for (index, (cmd_key, command)) in self.commands.iter().enumerate() {
             let mut flags = command.call().flags;
 
             let mut args =
                 self.build_command_args(command, &ps.return_slot_map, &ps.literal_slot_map)?;
+
+            if args.len() > MAX_ARG_INDICES {
+                return Err(WeirollError::TooManyArgIndices {
+                    command: index,
+                    indices: args.len(),
+                });
+            }
 
             if args.len() > 6 {
                 flags |= CommandFlags::EXTENDED_COMMAND;
@@ -253,8 +263,9 @@ impl Planner {
                 encoded_commands.push(cmd.to_vec().into());
 
                 // use the next command for the actual args
+                // A full word drops the end marker; the VM stops after 32 indices anyway.
                 args.push(IDX_END_OF_ARGS);
-                args.resize(32, 0);
+                args.resize(MAX_ARG_INDICES, 0);
 
                 encoded_commands.push(Bytes::from(args.to_vec()));
             } else {

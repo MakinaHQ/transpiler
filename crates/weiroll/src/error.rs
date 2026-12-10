@@ -31,4 +31,9 @@ pub enum WeirollError {
 
     #[error("command not visible here")]
     CommandNotVisible,
+
+    #[error(
+        "call {command} needs {indices} argument indices, but a weiroll command holds at most 32"
+    )]
+    TooManyArgIndices { command: usize, indices: usize },
 }

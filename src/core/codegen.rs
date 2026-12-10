@@ -21,8 +21,6 @@ use crate::{
 
 /// The rootfile bitmap has one bit per state slot.
 const BITMAP_SLOTS: usize = 128;
-/// An extended weiroll command holds at most 32 argument indices; the planner drops the rest.
-const MAX_ARG_INDICES: usize = 32;
 
 /// Validates the program, then lowers it. `lite` applies the Makina Lite accounting rule.
 pub fn lower_program(program: &ir::Program, lite: bool) -> miette::Result<Rootfile> {
@@ -64,15 +62,6 @@ pub fn codegen(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
             &return_values,
             &mut checked_slots,
         )?;
-        let indices: usize = args.iter().map(arg_indices).sum();
-        if indices > MAX_ARG_INDICES {
-            return Err(miette!(
-                "call {} needs {indices} argument indices, \
-                 but a weiroll command holds at most {MAX_ARG_INDICES}",
-                return_values.len()
-            ));
-        }
-
         let (return_types, command_flags) = resolve_call_metadata(call);
 
         return_values.push(
@@ -291,18 +280,6 @@ fn generate_bitmap(state: &[Bytes], checked_slots: &[Bytes]) -> U128 {
         }
     }
     U128::from(bitmap)
-}
-
-/// The number of argument indices the weiroll planner encodes for `value`.
-fn arg_indices(value: &Value) -> usize {
-    match value {
-        Value::Array(values) => 3 + values.iter().map(arg_indices).sum::<usize>(),
-        Value::Tuple(values) if value.is_dynamic() => {
-            2 + values.iter().map(arg_indices).sum::<usize>()
-        }
-        Value::Tuple(values) | Value::FixedArray(values) => values.iter().map(arg_indices).sum(),
-        _ => 1,
-    }
 }
 
 fn is_type_dynamic(ty: &DynSolType) -> bool {
