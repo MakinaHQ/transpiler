@@ -115,7 +115,6 @@ pub fn codegen(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
     Ok(MakinaInstruction {
         position_id: inst.position_id,
         description: inst.description.clone(),
-        tags: inst.tags.clone(),
         is_debt: inst.is_debt,
         group_id: inst.group_id,
         instruction_type: inst.instruction_type,
@@ -387,7 +386,6 @@ mod test {
             affected_tokens: vec![],
             position_tokens: vec![],
             description: None,
-            tags: vec![],
             action: ir::Action {
                 calls,
                 outputs: vec![],

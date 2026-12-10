@@ -231,7 +231,6 @@ impl PositionParser {
                 position_tokens,
                 description: self.position_description(position)?,
                 instructions,
-                global_tags: self.position_tags(position)?,
                 location: Some(SourceLocation {
                     name: self.root_path.to_string_lossy().into_owned(),
                     source: source.clone(),
@@ -707,36 +706,6 @@ impl PositionParser {
         }
     }
 
-    fn position_tags<'a>(
-        &self,
-        position: &'a MarkedYaml<'a>,
-    ) -> miette::Result<Vec<(String, String)>> {
-        let tags = position.data.as_mapping_get("tags");
-
-        let mut vec = Vec::new();
-        if let Some(tags) = tags {
-            let tags_seq = tags
-                .data
-                .as_sequence()
-                .ok_or(self.error(tags.span, "position tags must be a sequence"))?;
-
-            for tag in tags_seq {
-                let tag_str = tag
-                    .data
-                    .as_str()
-                    .ok_or(self.error(tag.span, "position tag must be a string"))?;
-
-                let (tag, action) = tag_str
-                    .split_once(':')
-                    .ok_or(self.error(tag.span, "invalid tag format, expected 'tag:action'"))?;
-
-                vec.push((action.to_string(), tag.to_string()));
-            }
-        }
-
-        Ok(vec)
-    }
-
     /// Process the blueprint path.
     fn process_blueprint_path(
         &self,
@@ -878,15 +847,6 @@ mod tests {
         let root = parser.parse().unwrap();
 
         println!("{root:?}");
-    }
-
-    #[test]
-    fn test_invalid_tag() {
-        let parser =
-            PositionParser::new(PathBuf::from("test_data/caliber_invalid_tag.yaml"), None).unwrap();
-
-        // expect revert
-        parser.parse().unwrap_err();
     }
 
     #[test]

@@ -6,7 +6,5 @@ config:
 positions:
   - id: "241963968685402655309198654686298022078"
     group_id: "0"
-    tags:
-      - "test:test"
     description: "Aave v3 supply WETH"
     instructions: !include "./instructions/aave3-supply-weth.yaml"

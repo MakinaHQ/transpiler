@@ -53,18 +53,10 @@ fn bind_position(
         })
         .collect::<miette::Result<Vec<_>>>()?;
 
-    let unmatched_tags = position
-        .global_tags
-        .iter()
-        .filter(|(action, _)| !instructions.iter().any(|i| &i.name == action))
-        .cloned()
-        .collect();
-
     Ok(ir::Position {
         id: position.id,
         group_id: position.group_id,
         instructions,
-        unmatched_tags,
         location: position.location.clone(),
     })
 }
@@ -164,7 +156,6 @@ fn bind_action(
             Vec::new()
         },
         description: position.description.clone(),
-        tags: position.get_tags(name),
         action: ir::Action {
             calls,
             outputs,
@@ -408,7 +399,6 @@ mod test {
                 instructions: vec![],
                 position_tokens: vec![],
                 description: None,
-                global_tags: vec![],
                 location: None,
             },
         );
@@ -533,7 +523,6 @@ mod test {
                     ]),
                 },
             }],
-            global_tags: vec![],
             location: None,
         };
         let error = |blueprint: &Blueprint, position: &Position| {
@@ -673,7 +662,6 @@ mod test {
             position_tokens: affected_tokens.clone(),
             description: None,
             instructions: vec![inst],
-            global_tags: vec![],
             location: None,
         };
         let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
@@ -790,40 +778,27 @@ mod test {
         };
 
         let id = U256::from(123);
-        let mut position = Position {
+        let position = Position {
             id,
             group_id: U256::from(1),
             position_tokens: vec![address!("0x4d5f47fa6a74757f35c14fd3a6ef8e3c9bc514e8")],
             description: Some("position description".into()),
             instructions: vec![inst],
-            global_tags: vec![
-                ("balance".into(), "balance tag".into()),
-                ("account".into(), "account tag".into()),
-            ],
             location: None,
         };
         let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
         assert_eq!(bound.description.as_deref(), Some("position description"));
-        assert_eq!(bound.tags, ["balance tag"]);
         assert_eq!(bound.position_tokens, position.position_tokens);
         assert_eq!(bound.protocol, "aavev3");
         assert_eq!(bound.name, "balance");
         assert_eq!(bound.label, "weth");
 
-        let error = create_rootfile_instructions(&position).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("no action with name \"account\"")
-        );
-        position.global_tags.pop();
         let compiled = create_rootfile_instructions(&position).unwrap();
         let [instruction] = compiled.as_slice() else {
             panic!("expected one instruction")
         };
         assert_eq!(instruction.instruction_name, "balance");
         let m = &instruction.inner;
-        assert_eq!(m.tags, ["balance tag"]);
         assert_eq!(m.description.as_deref(), Some("position description"));
 
         assert_eq!(m.position_id, id);
@@ -857,103 +832,6 @@ mod test {
             U128::from(127605887595351923798765477786913079296u128)
         );
         assert_eq!(m.inputs_slots.len(), 0);
-    }
-
-    #[test]
-    fn test_position_with_tags() {
-        let mut inputs = HashMap::new();
-        let on_behalf_of = SolValue {
-            r#type: DynSolType::Address,
-            value: address!("0x158f44107cecf59e281a9e9f0a5680ea2867a5cd").into(),
-            description: None,
-        };
-        let token = SolValue {
-            r#type: DynSolType::Address,
-            value: address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2").into(),
-            description: None,
-        };
-        inputs.insert("on_behalf_of".into(), on_behalf_of);
-        inputs.insert("token".into(), token);
-
-        let affected_tokens = vec![address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2")];
-        let inst = Instruction {
-            description: None,
-            is_debt: false,
-            affected_tokens: affected_tokens.clone(),
-            instruction_type: InstructionType::Management,
-            definition: InstructionDefinition {
-                blueprint_path: "test_data/blueprints/deposit.yaml".parse().unwrap(),
-                label: "weth".into(),
-                name: "deposit".into(),
-                override_name: None,
-                inputs,
-            },
-        };
-
-        let pos = Position {
-            id: U256::ZERO,
-            group_id: U256::ZERO,
-            position_tokens: vec![],
-            description: None,
-            instructions: vec![inst],
-            global_tags: vec![("deposit".to_string(), "test_tag".to_string())],
-            location: None,
-        };
-
-        let transpiled = create_rootfile_instructions(&pos).unwrap();
-        assert_eq!(transpiled.len(), 1);
-
-        let makina_inst = transpiled.first().unwrap();
-        assert_eq!(makina_inst.inner.tags.len(), 1);
-        assert_eq!(
-            makina_inst.inner.tags.first(),
-            Some(&String::from("test_tag"))
-        );
-    }
-
-    #[test]
-    fn test_reject_tag_with_invalid_instruction() {
-        let mut inputs = HashMap::new();
-        let on_behalf_of = SolValue {
-            r#type: DynSolType::Address,
-            value: address!("0x158f44107cecf59e281a9e9f0a5680ea2867a5cd").into(),
-            description: None,
-        };
-        let token = SolValue {
-            r#type: DynSolType::Address,
-            value: address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2").into(),
-            description: None,
-        };
-        inputs.insert("on_behalf_of".into(), on_behalf_of);
-        inputs.insert("token".into(), token);
-
-        let affected_tokens = vec![address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2")];
-        let inst = Instruction {
-            description: None,
-            is_debt: false,
-            affected_tokens: affected_tokens.clone(),
-            instruction_type: InstructionType::Management,
-            definition: InstructionDefinition {
-                blueprint_path: "test_data/blueprints/deposit.yaml".parse().unwrap(),
-                label: "weth".into(),
-                name: "deposit".into(),
-                override_name: None,
-                inputs,
-            },
-        };
-
-        let pos = Position {
-            id: U256::ZERO,
-            group_id: U256::ZERO,
-            position_tokens: vec![],
-            description: None,
-            instructions: vec![inst],
-            global_tags: vec![("unknown".to_string(), "test_tag".to_string())],
-            location: None,
-        };
-
-        let err = create_rootfile_instructions(&pos).unwrap_err().to_string();
-        err.find("no action with name").unwrap();
     }
 
     #[test]
@@ -1028,7 +906,6 @@ mod test {
             position_tokens: position_tokens.clone(),
             description: None,
             instructions: vec![management_inst, accounting_inst],
-            global_tags: vec![],
             location: None,
         };
 
