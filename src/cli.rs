@@ -45,11 +45,6 @@ pub struct Cli {
     #[arg(short, long)]
     pub token_list: Option<PathBuf>,
 
-    /// Path to the json helpers list.
-    /// Required if instructions refer to `helpers`.
-    #[arg(long)]
-    pub helpers: Option<PathBuf>,
-
     /// Allow positions without accounting instructions for Makina Lite.
     #[arg(long, global = true)]
     #[clap(default_value_t = false)]

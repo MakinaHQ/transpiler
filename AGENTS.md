@@ -20,7 +20,7 @@ cargo build --release
 
 ## Running the Transpiler
 
-`-o`, `-t` and `--helpers` are top-level options and must come before the subcommand; only `-i` and `--lite` are accepted after it. `-o` defaults to `rootfile.toml` and the subcommand defaults to `transpile`.
+`-o` and `-t` are top-level options and must come before the subcommand; only `-i` and `--lite` are accepted after it. `-o` defaults to `rootfile.toml` and the subcommand defaults to `transpile`.
 
 ```bash
 # Basic transpilation

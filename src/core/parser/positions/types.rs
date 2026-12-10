@@ -10,7 +10,6 @@ use alloy::{
 
 use crate::{
     core::parser::{common::SourceLocation, sol_types::YamlSolValue},
-    helpers_list::HelperInfo,
     token_list::TokenInfo,
     types::InstructionType,
 };
@@ -76,7 +75,6 @@ pub enum InstructionTemplateEnum {
     Config(YamlSolValue),
     Raw(YamlSolValue),
     TokenInfo(TokenInfo),
-    HelperInfo(HelperInfo),
     PositionVar(String),
 }
 
@@ -106,7 +104,6 @@ impl InstructionTemplate {
             InstructionTemplateEnum::Raw(raw) => Some(&raw.r#type),
             InstructionTemplateEnum::Config(config) => Some(&config.r#type),
             InstructionTemplateEnum::TokenInfo(_) => Some(&DynSolType::Address),
-            InstructionTemplateEnum::HelperInfo(_) => Some(&DynSolType::Address),
             InstructionTemplateEnum::PositionVar(_) => None,
         }
     }

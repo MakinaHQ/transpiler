@@ -23,7 +23,6 @@ use crate::{
         positions::types::{InstructionTemplate, InstructionTemplateEnum},
         sol_types::{self, YamlSolValue},
     },
-    helpers_list::HelpersList,
     token_list::{TokenInfo, TokenList},
     types::InstructionType,
 };
@@ -34,7 +33,6 @@ use super::types::{Instruction, InstructionDefinition, Position, Root, SolValue}
 pub struct PositionParser {
     root_path: PathBuf,
     token_list: TokenList,
-    helpers_list: HelpersList,
     _source: String,
     template_regex: Regex,
     source_with_includes: String,
@@ -42,23 +40,12 @@ pub struct PositionParser {
 
 impl PositionParser {
     /// Create a new position parser.
-    pub fn new(
-        root_path: PathBuf,
-        token_list_path: Option<PathBuf>,
-        helpers_list_path: Option<PathBuf>,
-    ) -> miette::Result<Self> {
+    pub fn new(root_path: PathBuf, token_list_path: Option<PathBuf>) -> miette::Result<Self> {
         let token_list = if let Some(path) = token_list_path {
             TokenList::new(path.clone())
                 .map_err(|err| miette!("Could not load token list from {:?}: {}", path, err))?
         } else {
             TokenList::default()
-        };
-
-        let helpers_list = if let Some(path) = helpers_list_path {
-            HelpersList::new(path.clone())
-                .map_err(|err| miette!("Could not load helpers list from {:?}: {}", path, err))?
-        } else {
-            HelpersList::default()
         };
 
         let content = std::fs::read_to_string(&root_path)
@@ -79,7 +66,6 @@ impl PositionParser {
         Ok(Self {
             root_path,
             token_list,
-            helpers_list,
             _source: source,
             template_regex: Regex::new(r"\$\{(\w+)\.(\w+)(?:\.(\w*))?\}").expect("is valid regex"),
             source_with_includes: content,
@@ -98,10 +84,8 @@ impl PositionParser {
     /// Parse positions from YAML.
     fn parse_yaml(&self, marked_yaml: &Vec<MarkedYaml>) -> miette::Result<Root> {
         let root = marked_yaml.first().expect("parsed.len() == 1");
-        // Build tokens and helpers templates BEFORE config so config can reference them
+        // Build token templates BEFORE config so config can reference them
         let mut templates = self.tokens().map_err(|err| miette!("{err}"))?;
-        templates.append(&mut self.helpers().map_err(|err| miette!("{err}"))?);
-        // Now parse config with access to tokens/helpers templates
         let config = self.config(root, &mut templates)?;
         templates.append(&mut config.clone());
         let positions = self.positions(root, &mut templates)?;
@@ -136,31 +120,6 @@ impl PositionParser {
             map.insert(
                 key,
                 InstructionTemplate::new(InstructionTemplateEnum::TokenInfo(token.clone())),
-            );
-        }
-
-        Ok(map)
-    }
-
-    fn helpers(&self) -> eyre::Result<BTreeMap<String, InstructionTemplate>> {
-        let mut map = BTreeMap::new();
-
-        for helper in &self.helpers_list.helpers {
-            let chain = helper.chain;
-            let name = &helper.name;
-
-            let key = format!("${{helpers.{chain}.{name}}}");
-
-            if map.contains_key(&key) {
-                return Err(eyre::eyre!(
-                    "Duplicated helper entry: \"{}\" - helper entry is duplicated",
-                    key
-                ));
-            }
-
-            map.insert(
-                key,
-                InstructionTemplate::new(InstructionTemplateEnum::HelperInfo(helper.clone())),
             );
         }
 
@@ -216,10 +175,6 @@ impl PositionParser {
                     InstructionTemplateEnum::TokenInfo(token_info) => YamlSolValue {
                         r#type: DynSolType::Address,
                         value: token_info.address.into(),
-                    },
-                    InstructionTemplateEnum::HelperInfo(helper_info) => YamlSolValue {
-                        r#type: DynSolType::Address,
-                        value: helper_info.address.into(),
                     },
                     InstructionTemplateEnum::PositionVar(_) => {
                         return Err(
@@ -466,7 +421,6 @@ impl PositionParser {
                     raw.value.as_address().expect("already checked the type")
                 }
                 InstructionTemplateEnum::TokenInfo(ref token_info) => token_info.address,
-                InstructionTemplateEnum::HelperInfo(ref helper_info) => helper_info.address,
                 InstructionTemplateEnum::PositionVar(_) => {
                     return Err(self.error(
                         token.span,
@@ -533,7 +487,7 @@ impl PositionParser {
 
         if self.is_template(label) {
             let template = self.parse_template_str(label)?;
-            if !["config", "token_list", "helpers", "position"].contains(&*template.source) {
+            if !["config", "token_list", "position"].contains(&*template.source) {
                 return Err(self.error(template.source, "unknown source"))?;
             }
 
@@ -555,9 +509,6 @@ impl PositionParser {
                 })?,
                 InstructionTemplateEnum::TokenInfo(_) => {
                     return Err(self.error(label.span, "token_list cannot be used for labels"))?;
-                }
-                InstructionTemplateEnum::HelperInfo(_) => {
-                    return Err(self.error(label.span, "helpers cannot be used for labels"))?;
                 }
             };
 
@@ -588,7 +539,6 @@ impl PositionParser {
             InstructionTemplateEnum::Config(config) => config.value,
             InstructionTemplateEnum::Raw(raw) => raw.value,
             InstructionTemplateEnum::TokenInfo(token_info) => token_info.address.into(),
-            InstructionTemplateEnum::HelperInfo(helper_info) => helper_info.address.into(),
             InstructionTemplateEnum::PositionVar(_) => {
                 unreachable!("PositionVar is resolved to Raw in parse_template")
             }
@@ -853,7 +803,7 @@ impl PositionParser {
         }
 
         let template = self.parse_template_str(value_field)?;
-        if !["config", "token_list", "helpers", "position"].contains(&*template.source) {
+        if !["config", "token_list", "position"].contains(&*template.source) {
             return Err(self.error(template.source, "unknown source"))?;
         }
 
@@ -923,8 +873,7 @@ mod tests {
 
     #[test]
     fn test_process_blueprint_path() {
-        let parser =
-            PositionParser::new(PathBuf::from("test_data/caliber.yaml"), None, None).unwrap();
+        let parser = PositionParser::new(PathBuf::from("test_data/caliber.yaml"), None).unwrap();
 
         let root = parser.parse().unwrap();
 
@@ -933,12 +882,8 @@ mod tests {
 
     #[test]
     fn test_invalid_tag() {
-        let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_invalid_tag.yaml"),
-            None,
-            None,
-        )
-        .unwrap();
+        let parser =
+            PositionParser::new(PathBuf::from("test_data/caliber_invalid_tag.yaml"), None).unwrap();
 
         // expect revert
         parser.parse().unwrap_err();
@@ -948,7 +893,6 @@ mod tests {
     fn test_position_vars() {
         let parser = PositionParser::new(
             PathBuf::from("test_data/caliber_with_position_vars.yaml"),
-            None,
             None,
         )
         .unwrap();
@@ -1029,7 +973,6 @@ mod tests {
         let parser = PositionParser::new(
             PathBuf::from("test_data/caliber_with_position_vars.yaml"),
             None,
-            None,
         )
         .unwrap();
 
@@ -1061,7 +1004,6 @@ mod tests {
         let parser = PositionParser::new(
             PathBuf::from("test_data/caliber_with_token_list_vars.yaml"),
             Some(PathBuf::from("test_data/token_lists/test.json")),
-            None,
         )
         .unwrap();
 
@@ -1113,7 +1055,6 @@ mod tests {
     fn test_numeric_position_vars() {
         let parser = PositionParser::new(
             PathBuf::from("test_data/caliber_with_numeric_position_vars.yaml"),
-            None,
             None,
         )
         .unwrap();
@@ -1173,37 +1114,5 @@ mod tests {
             DynSolValue::Uint(U256::from(999999), 256),
             "amount=999999 should parse as uint256"
         );
-    }
-
-    #[test]
-    fn test_helpers_in_config() {
-        // Test that config values can reference helpers variables
-        let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_with_helpers_vars.yaml"),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
-            Some(PathBuf::from("test_data/helpers/test.json")),
-        )
-        .unwrap();
-
-        let root = parser.parse().unwrap();
-
-        // Should have 1 position
-        assert_eq!(root.positions.len(), 1);
-
-        // Check that config has the context_helper_address resolved from helpers
-        let context_helper_config = root.config.get("${config.context_helper_address}").unwrap();
-        match &context_helper_config.template {
-            InstructionTemplateEnum::Config(yaml_sol_val) => {
-                // The helper address should be resolved to the ContextHelper address
-                assert_eq!(
-                    yaml_sol_val.value.as_address().unwrap(),
-                    address!("0x0f431322E1fF2500D4C5a4E090A7Da7344F953BE")
-                );
-            }
-            _ => panic!("Expected Config template enum"),
-        }
-
-        // Verify that tokens from token_list are still included in the output
-        assert!(root.tokens.contains_key("${token_list.mainnet.DUSD}"));
     }
 }

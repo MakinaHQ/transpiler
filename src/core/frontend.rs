@@ -23,14 +23,9 @@ pub struct Frontend {
 pub fn program_from_yaml(
     input: &Path,
     token_list: Option<&Path>,
-    helpers: Option<&Path>,
     lite: bool,
 ) -> miette::Result<Frontend> {
-    for (kind, path) in [
-        ("input", Some(input)),
-        ("token list", token_list),
-        ("helpers list", helpers),
-    ] {
+    for (kind, path) in [("input", Some(input)), ("token list", token_list)] {
         if let Some(path) = path
             && !path.is_file()
         {
@@ -41,12 +36,8 @@ pub fn program_from_yaml(
         }
     }
 
-    let root = PositionParser::new(
-        input.to_path_buf(),
-        token_list.map(Path::to_path_buf),
-        helpers.map(Path::to_path_buf),
-    )?
-    .parse()?;
+    let root =
+        PositionParser::new(input.to_path_buf(), token_list.map(Path::to_path_buf))?.parse()?;
     let program = bind_program(&root.positions, &root.tokens)?;
     validate_program(&program, lite)?;
     Ok(Frontend { root, program })

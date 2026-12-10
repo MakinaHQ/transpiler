@@ -86,7 +86,6 @@ mod test {
         PositionParser::new(
             PathBuf::from("test_data").join(file),
             Some(PathBuf::from("test_data/token_lists/test.json")),
-            None,
         )
         .unwrap()
         .parse()
