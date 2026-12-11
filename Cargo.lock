@@ -6090,14 +6090,12 @@ dependencies = [
 [[package]]
 name = "weiroll"
 version = "0.1.0"
-source = "git+https://github.com/MakinaHQ/weiroll-rs.git?rev=55e33f61150c0ffb53d8b3261824a201dda128c7#55e33f61150c0ffb53d8b3261824a201dda128c7"
 dependencies = [
  "alloy",
  "bitflags 2.10.0",
  "bytes",
  "slotmap",
  "thiserror 2.0.17",
- "tracing",
 ]
 
 [[package]]
