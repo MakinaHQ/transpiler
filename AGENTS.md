@@ -83,6 +83,6 @@ Test data in `test_data/` contains working examples of all DSL features.
 
 ## Notable dependencies
 
-- Vendors the weiroll planner in `crates/weiroll` (from the MakinaHQ fork of weiroll-rs); change it there
+- Vendors the weiroll planner in `crates/weiroll`
 - alloy for Ethereum types and ABI encoding
 - saphyr for YAML parsing with source location preservation
