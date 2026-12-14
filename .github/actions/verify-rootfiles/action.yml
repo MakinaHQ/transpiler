@@ -1,0 +1,61 @@
+name: Verify rootfiles
+description: >-
+  Installs the latest transpiler release and checks the rootfiles a pull request
+  adds or modifies. Needs a checkout with fetch-depth: 0.
+
+inputs:
+  token-list:
+    description: Token list passed to the transpiler, such as token-lists/prod-token-list.json.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install the latest transpiler release
+      shell: bash
+      run: |
+        curl --proto '=https' --tlsv1.2 -LsSf https://github.com/MakinaHQ/transpiler/releases/latest/download/transpiler-installer.sh \
+          | TRANSPILER_INSTALL_DIR="$RUNNER_TEMP/transpiler" TRANSPILER_NO_MODIFY_PATH=1 sh
+        echo "$RUNNER_TEMP/transpiler/bin" >> "$GITHUB_PATH"
+
+    - name: Verify added and modified rootfiles
+      shell: bash
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+        TOKEN_LIST: ${{ inputs.token-list }}
+      run: |
+        set -euo pipefail
+        export LC_ALL=C
+        transpiler --version
+        if [ -z "$BASE" ]; then echo "Not a pull request; nothing to verify."; exit 0; fi
+
+        status=0
+        changed() { git diff --name-only --no-renames --diff-filter="$1" "$BASE" -- ':(glob)machines/*/*/rootfiles/*.toml'; }
+
+        # Existing rootfiles may only change if their Merkle root stays the same.
+        for f in $(changed M); do
+          if [ "$(transpiler root --rootfile <(git show "$BASE:$f"))" != "$(transpiler root --rootfile "$f")" ]; then
+            echo "::error file=$f::Merkle root changed; existing rootfile roots are immutable."
+            status=1
+          fi
+        done
+
+        # Added rootfiles must sort after the existing ones, and the newest must be fresh transpiler output.
+        for dir in $(changed A | xargs -rn1 dirname | sort -u); do
+          oldest_added=$(changed A | grep "^$dir/" | sort | head -n 1)
+          newest_existing=$(git ls-tree --name-only "$BASE" "$dir/" | sort | tail -n 1)
+          if [ -n "$newest_existing" ] && [[ ! "$oldest_added" > "$newest_existing" ]]; then
+            echo "::error file=$oldest_added::Added rootfile must sort after $newest_existing."
+            status=1
+          fi
+
+          rootfiles=("$dir"/*.toml)
+          newest=${rootfiles[-1]}
+          caliber="$(dirname "$dir")/caliber.yaml"
+          if ! transpiler -i "$caliber" -o "$RUNNER_TEMP/generated.toml" -t "$TOKEN_LIST" \
+            || ! diff -u "$newest" "$RUNNER_TEMP/generated.toml"; then
+            echo "::error file=$newest::Rootfile does not match the transpiler output for $caliber."
+            status=1
+          fi
+        done
+        exit "$status"
