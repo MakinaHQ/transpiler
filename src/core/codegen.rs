@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 
 use alloy::{
     dyn_abi::{DynSolType, DynSolValue},
-    primitives::{Bytes, FixedBytes, U128, keccak256},
+    primitives::{Bytes, FixedBytes, U128, U256, keccak256},
 };
 use weiroll::{
     Planner,
@@ -62,7 +62,18 @@ pub fn codegen(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
             &return_values,
             &mut checked_slots,
         )?;
-        let (return_types, command_flags) = resolve_call_metadata(call);
+
+        let (return_types, mut command_flags) = resolve_call_metadata(call);
+
+        let value = call
+            .value
+            .as_ref()
+            .map(|value| transpile_call_value(value, &action.slots, &mut checked_slots))
+            .transpose()?;
+        if value.is_some() {
+            command_flags =
+                (command_flags & !CommandFlags::CALLTYPE_MASK) | CommandFlags::CALL_WITH_VALUE;
+        }
 
         return_values.push(
             planner
@@ -72,7 +83,7 @@ pub fn codegen(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
                     call.selector.into(),
                     args,
                     return_types,
-                    None, // native value is always None
+                    value,
                 )
                 .map_err(|err| miette!("could not add call: {err}"))?,
         );
@@ -189,6 +200,35 @@ fn transpile_parameter(
             checked_slots,
         )?),
     })
+}
+
+/// Resolves a call's native value to the 32-byte word weiroll puts in the state.
+///
+/// weiroll-rs only takes the value as a `U256` literal, so a slot is passed as its
+/// placeholder word `keccak256(name)`. The planner deduplicates literals by their bytes, so
+/// the value shares the state slot of the input slot's reserved placeholder.
+fn transpile_call_value(
+    value: &ir::Operand,
+    slots: &[ir::Slot],
+    checked_slots: &mut Vec<Bytes>,
+) -> miette::Result<U256> {
+    match value {
+        ir::Operand::Literal(literal) => {
+            let (encoded, _) = transpile_literal(literal);
+            checked_slots.push(encoded.clone());
+            Ok(U256::from_be_slice(&encoded))
+        }
+        ir::Operand::Slot(index) => {
+            let input = slots.get(*index).ok_or_else(|| {
+                miette!(
+                    "slot operand {index} is out of range ({} input slots)",
+                    slots.len()
+                )
+            })?;
+            Ok(U256::from_be_bytes(keccak256(input.name.as_bytes()).0))
+        }
+        _ => Err(miette!("call value must be a literal or a slot operand")),
+    }
 }
 
 /// Encodes a literal operand and returns it with its weiroll dynamic flag.
@@ -340,6 +380,7 @@ mod test {
             target: Address::repeat_byte(0xee),
             selector: Selector::repeat_byte(0x11),
             args,
+            value: None,
             returns: Some(DynSolType::Uint(256)),
         }
     }
