@@ -50,6 +50,12 @@ interface IMathHelper {
     function sub(uint256 a, uint256 b) external pure returns (uint256);
     function min(uint256 a, uint256 b) external pure returns (uint256);
     function lte(uint256 a, uint256 b) external pure returns (bool);
+    function eq(uint256 a, uint256 b) external pure returns (bool);
     function ternary(bool c, uint256 a, uint256 b) external pure returns (uint256);
     function mulDiv(uint256 x, uint256 y, uint256 denominator) external pure returns (uint256);
+}
+
+interface IContextHelper {
+    function msgSender() external view returns (address);
+    function blockTimestamp() external view returns (uint256);
 }
