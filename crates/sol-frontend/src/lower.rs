@@ -457,6 +457,15 @@ impl<'g> Lowerer<'g> {
         if (addressish(from) && addressish(to)) || (word(from) && word(to)) {
             return self.expr(&args[0]);
         }
+        // Narrowing a known integer that fits, such as `uint16(REFERRAL)`, keeps the same word,
+        // so the literal (and the width it was declared with) is kept.
+        if let Some(TyKind::Elementary(ElementaryType::UInt(size))) = to.map(|t| t.kind)
+            && let Ok(Val::Lit(l)) = self.expr(&args[0])
+            && let DynSolValue::Uint(v, _) = literal_value(&l)
+            && v.bit_len() <= size.bits() as usize
+        {
+            return Ok(Val::Lit(l));
+        }
         if let Ok(c) = self.gcx.const_eval().eval_expr(e) {
             return Ok(Val::Lit(ir::Literal::Scalar(self.const_value(c, e.span)?)));
         }

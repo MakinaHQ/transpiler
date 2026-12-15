@@ -61,7 +61,8 @@ abstract contract AaveV3Supply is AaveV3Market {
 /// @custom:debt
 abstract contract AaveV3Borrow is AaveV3Market {
     uint256 internal immutable RATE_MODE;
-    uint16 internal immutable REFERRAL;
+    /// The YAML declares the referral code `uint256` although `borrow` takes a `uint16`.
+    uint256 internal immutable REFERRAL;
 
     constructor(IPool pool, IERC20 asset, IERC20 debtToken) AaveV3Market(pool, asset, debtToken) {
         RATE_MODE = 2;
@@ -73,7 +74,7 @@ abstract contract AaveV3Borrow is AaveV3Market {
     /// @param amount_to_borrow The amount of tokens to borrow
     /// @custom:slot amount_to_borrow amount(ASSET)
     function borrowAsset(uint256 amount_to_borrow) external {
-        POOL.borrow(address(ASSET), amount_to_borrow, RATE_MODE, REFERRAL, CALIBER);
+        POOL.borrow(address(ASSET), amount_to_borrow, RATE_MODE, uint16(REFERRAL), CALIBER);
     }
 
     /// @custom:management

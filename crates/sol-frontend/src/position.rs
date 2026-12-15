@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use alloy_dyn_abi::DynSolType;
+use alloy_dyn_abi::{DynSolType, DynSolValue};
 use alloy_primitives::{Address, U256};
 use miette::miette;
 use solar::{
@@ -207,8 +207,16 @@ impl<'g> Lowerer<'g> {
                 if gcx.hir.variable(vid).is_immutable()
                     && let Some(Val::Lit(l)) = self.env.get(&vid)
                 {
-                    let v = ir::Literal::Input(literal_value(l).clone());
-                    self.env.insert(vid, Val::Lit(v));
+                    // Like a YAML instruction input, the value keeps its declared integer width.
+                    let ty =
+                        self.sol_type(gcx.type_of_item(vid.into()), gcx.hir.variable(vid).span)?;
+                    let v = match (literal_value(l), ty) {
+                        (DynSolValue::Uint(v, _), DynSolType::Uint(bits)) => {
+                            DynSolValue::Uint(*v, bits)
+                        }
+                        (v, _) => v.clone(),
+                    };
+                    self.env.insert(vid, Val::Lit(ir::Literal::Input(v)));
                 }
             }
             if let Some(ctor) = gcx.hir.contract(base).ctor {
