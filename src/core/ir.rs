@@ -26,6 +26,7 @@ pub struct Program {
 pub struct Position {
     pub id: U256,
     pub group_id: U256,
+    pub is_debt: bool,
     pub description: Option<String>,
     /// Written only to the leaves of accounting instructions.
     pub position_tokens: Vec<Address>,
@@ -39,7 +40,6 @@ pub struct Instruction {
     pub protocol: String,
     pub name: String,
     pub label: String,
-    pub is_debt: bool,
     pub instruction_type: InstructionType,
     pub affected_tokens: Vec<Address>,
     pub action: Action,

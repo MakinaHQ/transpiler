@@ -126,7 +126,7 @@ pub fn codegen(
     Ok(MakinaInstruction {
         position_id: position.id,
         description: position.description.clone(),
-        is_debt: inst.is_debt,
+        is_debt: position.is_debt,
         group_id: position.group_id,
         instruction_type: inst.instruction_type,
         affected_tokens: inst.affected_tokens.clone(),
@@ -394,7 +394,6 @@ mod test {
             protocol: "p".into(),
             name: "a".into(),
             label: "l".into(),
-            is_debt: false,
             instruction_type: InstructionType::Management,
             affected_tokens: vec![],
             action: ir::Action {
@@ -415,6 +414,7 @@ mod test {
         let position = ir::Position {
             id: U256::ZERO,
             group_id: U256::ZERO,
+            is_debt: false,
             description: None,
             position_tokens: vec![],
             instructions: vec![],

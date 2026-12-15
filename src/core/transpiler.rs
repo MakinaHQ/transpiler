@@ -55,6 +55,7 @@ fn bind_position(
     Ok(ir::Position {
         id: position.id,
         group_id: position.group_id,
+        is_debt: position.is_debt,
         description: position.description.clone(),
         position_tokens: position.position_tokens.clone(),
         instructions,
@@ -145,7 +146,6 @@ fn bind_action(blueprint: &Blueprint, inst: &Instruction) -> miette::Result<ir::
         protocol: blueprint.protocol.clone(),
         name: name.clone(),
         label: inst.definition.label.clone(),
-        is_debt: inst.is_debt,
         instruction_type: inst.instruction_type,
         affected_tokens: inst.affected_tokens.clone(),
         action: ir::Action {
@@ -386,6 +386,7 @@ mod test {
             Position {
                 id,
                 group_id: U256::from(17),
+                is_debt: false,
                 instructions: vec![],
                 position_tokens: vec![],
                 description: None,
@@ -489,11 +490,11 @@ mod test {
         let mut position = Position {
             id: U256::from(7),
             group_id: U256::ZERO,
+            is_debt: false,
             position_tokens: vec![],
             description: None,
             instructions: vec![Instruction {
                 description: None,
-                is_debt: false,
                 affected_tokens: vec![],
                 instruction_type: InstructionType::Management,
                 definition: InstructionDefinition {
@@ -633,7 +634,6 @@ mod test {
         let affected_tokens = vec![address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2")];
         let inst = Instruction {
             description: Some("instruction description".into()),
-            is_debt: false,
             affected_tokens: affected_tokens.clone(),
             instruction_type: InstructionType::Management,
             definition: InstructionDefinition {
@@ -649,6 +649,7 @@ mod test {
         let position = Position {
             id,
             group_id: U256::from(1),
+            is_debt: false,
             position_tokens: affected_tokens.clone(),
             description: None,
             instructions: vec![inst],
@@ -752,11 +753,11 @@ mod test {
         let position = Position {
             id: U256::from(1),
             group_id: U256::ZERO,
+            is_debt: false,
             position_tokens: vec![],
             description: None,
             instructions: vec![Instruction {
                 description: None,
-                is_debt: false,
                 affected_tokens: vec![],
                 instruction_type: InstructionType::Management,
                 definition: InstructionDefinition {
@@ -819,7 +820,6 @@ mod test {
 
         let inst = Instruction {
             description: Some("instruction description".into()),
-            is_debt: false,
             instruction_type: InstructionType::Accounting,
             affected_tokens: affected_tokens.clone(),
             definition: InstructionDefinition {
@@ -835,6 +835,7 @@ mod test {
         let position = Position {
             id,
             group_id: U256::from(1),
+            is_debt: false,
             position_tokens: vec![address!("0x4d5f47fa6a74757f35c14fd3a6ef8e3c9bc514e8")],
             description: Some("position description".into()),
             instructions: vec![inst],
@@ -906,7 +907,6 @@ mod test {
 
         let accounting_inst = Instruction {
             description: None,
-            is_debt: false,
             instruction_type: InstructionType::Accounting,
             affected_tokens: vec![address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2")],
             definition: InstructionDefinition {
@@ -935,7 +935,6 @@ mod test {
 
         let management_inst = Instruction {
             description: None,
-            is_debt: false,
             affected_tokens: vec![address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2")],
             instruction_type: InstructionType::Management,
             definition: InstructionDefinition {
@@ -956,6 +955,7 @@ mod test {
         let pos = Position {
             id: U256::from(123),
             group_id: U256::from(1),
+            is_debt: false,
             position_tokens: position_tokens.clone(),
             description: None,
             instructions: vec![management_inst, accounting_inst],
