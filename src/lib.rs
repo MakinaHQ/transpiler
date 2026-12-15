@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use eyre::eyre;
 use miette::miette;
 
-use crate::cli::Command;
+use crate::cli::{Command, InspectTarget};
 use crate::errors::Result;
 use crate::types::Rootfile;
 
@@ -32,6 +32,12 @@ pub fn run(cli: &cli::Cli) -> miette::Result<()> {
             println!("{}", rootfile.root());
             Ok(())
         }
+        Command::Inspect {
+            target: InspectTarget::Ir,
+        } => {
+            println!("{:#?}", frontend(cli)?.program);
+            Ok(())
+        }
     }
 }
 
@@ -43,9 +49,14 @@ fn read_rootfile(path: &Path) -> miette::Result<Rootfile> {
         .map_err(|err| miette!("could not parse rootfile {}: {}", path.display(), err))
 }
 
+/// Runs the frontend on the CLI's input files.
+fn frontend(cli: &cli::Cli) -> miette::Result<Frontend> {
+    program_from_yaml(&cli.input_file, cli.token_list.as_deref())
+}
+
 /// Runs the frontend on the CLI's input files, then lowers the program to a rootfile.
 fn compile(cli: &cli::Cli) -> miette::Result<(Frontend, Rootfile)> {
-    let frontend = program_from_yaml(&cli.input_file, cli.token_list.as_deref())?;
+    let frontend = frontend(cli)?;
     let rootfile = lower_program(&frontend.program)?;
     Ok((frontend, rootfile))
 }
@@ -143,9 +154,79 @@ fn rootfile_toml(rootfile: &Rootfile) -> Result<String> {
 mod tests {
     use std::fs;
 
-    use alloy::primitives::FixedBytes;
+    use alloy::{
+        dyn_abi::DynSolType,
+        primitives::{FixedBytes, U256, address},
+    };
+    use clap::Parser;
 
-    use super::{read_rootfile, rootfile_toml};
+    use crate::{
+        cli::Cli,
+        core::ir::{Operand, Output},
+        frontend, read_rootfile, rootfile_toml, run,
+        types::{InputType, InstructionType},
+    };
+
+    fn ir_cli(input: &str, output: &std::path::Path) -> Cli {
+        Cli::try_parse_from([
+            "transpiler",
+            "-t",
+            "test_data/token_lists/test.json",
+            "-o",
+            output.to_str().unwrap(),
+            "inspect",
+            "ir",
+            "-i",
+            input,
+        ])
+        .unwrap()
+    }
+
+    #[test]
+    fn ir_dumps_the_validated_program_without_lowering() {
+        let out =
+            std::env::temp_dir().join(format!("transpiler-ir-test-{}.toml", std::process::id()));
+        let cli = ir_cli("test_data/caliber_with_token_list_vars.yaml", &out);
+        run(&cli).unwrap();
+        assert!(!out.exists());
+
+        let program = frontend(&cli).unwrap().program;
+        let dusd = address!("0x1e33e98af620f1d563fcd3cfd3c75ace841204ef");
+        assert_eq!(program.tokens["${token_list.mainnet.DUSD}"].address, dusd);
+        let ids: Vec<_> = program.positions.iter().map(|p| p.id).collect();
+        assert_eq!(
+            ids,
+            [
+                U256::from(241963968685402655309198654686298022078u128),
+                U256::from(123456789012345678901234567890123456789u128),
+            ]
+        );
+        assert_eq!(
+            format!("{:?}", program.positions[1].location.as_ref().unwrap()),
+            "test_data/caliber_with_token_list_vars.yaml"
+        );
+
+        let [deposit, account] = &program.positions[0].instructions[..] else {
+            panic!("expected two instructions");
+        };
+        assert_eq!(deposit.description.as_deref(), Some("Deposit DUSD"));
+        assert_eq!(deposit.action.calls[0].target, dusd);
+        assert_eq!(deposit.action.calls[1].args[1], Operand::Slot(0));
+        let slot = &deposit.action.slots[0];
+        assert_eq!(slot.ty, DynSolType::Uint(256));
+        assert_eq!(slot.input_type, Some(InputType::Amount { token: dusd }));
+
+        assert_eq!(account.instruction_type, InstructionType::Accounting);
+        assert_eq!(
+            account.action.calls[0].target,
+            address!("0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8")
+        );
+        assert_eq!(account.action.outputs[0], Output::Return(0));
+
+        let err = run(&ir_cli("test_data/caliber_invalid_tag.yaml", &out));
+        assert!(err.is_err());
+        assert!(!out.exists());
+    }
 
     #[test]
     fn rootfile_comment_does_not_determine_root() {

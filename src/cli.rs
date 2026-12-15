@@ -14,6 +14,18 @@ pub enum Command {
         #[arg(long)]
         rootfile: Option<PathBuf>,
     },
+    /// Print an intermediate view of an input file without writing a rootfile
+    Inspect {
+        #[command(subcommand)]
+        target: InspectTarget,
+    },
+}
+
+#[derive(clap::Subcommand, Debug, Clone, PartialEq)]
+pub enum InspectTarget {
+    /// Print the bound, validated program IR of an input file without lowering it.
+    /// Debug output only: the format is not stable and cannot be read back.
+    Ir,
 }
 
 #[derive(Parser)]
