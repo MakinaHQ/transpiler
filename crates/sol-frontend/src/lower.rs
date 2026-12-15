@@ -444,10 +444,14 @@ impl<'g> Lowerer<'g> {
     ) -> R<Val> {
         let args = self.unnamed(args, e.span)?;
         if let Some(TyKind::Type(t)) = self.gcx.type_of_expr(callee.id).map(|t| t.kind)
-            && let TyKind::Struct(_) = t.kind
+            && let TyKind::Struct(sid) = t.kind
         {
+            let fields = self.gcx.struct_field_types(sid);
             return Ok(Val::Tuple(
-                args.iter().map(|a| self.expr(a)).collect::<R<_>>()?,
+                args.iter()
+                    .zip(fields)
+                    .map(|(a, &t)| self.passed(a, t))
+                    .collect::<R<_>>()?,
             ));
         }
         let from = self.gcx.type_of_expr(args[0].id);
@@ -596,9 +600,9 @@ impl<'g> Lowerer<'g> {
         };
         let mut ops = vec![];
         let mut with_calls = 0;
-        for a in args {
+        for (a, &p) in args.iter().zip(f.parameters) {
             let before = self.calls.len();
-            let v = self.expr(a)?;
+            let v = self.passed(a, gcx.type_of_item(p.into()))?;
             with_calls += usize::from(self.calls.len() > before);
             ops.push(self.operand(v, a.span)?);
         }
@@ -700,6 +704,29 @@ impl<'g> Lowerer<'g> {
             args.iter().map(|a| self.expr(a)).collect::<R<_>>()?,
             false,
         ))
+    }
+
+    /// Lowers `a` where a value of type `ty` is expected. A string literal has no type of its
+    /// own in Solidity, so it becomes a `string` where one is expected and `bytes` elsewhere.
+    fn passed(&mut self, a: &'g hir::Expr<'g>, ty: Ty<'g>) -> R<Val> {
+        let to_string = |v| match v {
+            DynSolValue::Bytes(b) => DynSolValue::String(String::from_utf8_lossy(&b).into_owned()),
+            v => v,
+        };
+        Ok(match self.expr(a)? {
+            Val::Lit(l)
+                if matches!(
+                    ty.peel_refs().kind,
+                    TyKind::Elementary(ElementaryType::String)
+                ) =>
+            {
+                Val::Lit(match l {
+                    ir::Literal::Input(v) => ir::Literal::Input(to_string(v)),
+                    ir::Literal::Scalar(v) => ir::Literal::Scalar(to_string(v)),
+                })
+            }
+            v => v,
+        })
     }
 
     pub(crate) fn operand(&mut self, v: Val, span: Span) -> R<Op> {
