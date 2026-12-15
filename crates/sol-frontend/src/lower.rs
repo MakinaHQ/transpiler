@@ -119,6 +119,11 @@ pub(crate) enum Val {
     },
     /// `abi.encode(...)` of a pending call's whole return value: its raw return bytes.
     Encoded(usize),
+    /// Value `index` of a pending call that returns several, bound by `(a, b) = c.f()`.
+    Part {
+        call: usize,
+        index: usize,
+    },
     /// A struct built in place, `S(a, b, ...)`.
     Tuple(Vec<Val>),
     /// A dynamic array built by a `@custom:array` function, or (`true`) an inline fixed array.
@@ -264,16 +269,22 @@ impl<'g> Lowerer<'g> {
     }
 
     /// `ty` is the Solidity type of the expression or constant as written: an integer keeps
-    /// its width, such as `uint160(0)` or `type(uint128).max`, and an untyped number such as
-    /// `0` lowers as `uint256`, the width YAML blueprints mostly declare.
+    /// it, such as `uint160(0)`, `int24(-1)` or `type(uint128).max`, and an untyped number
+    /// such as `0` lowers as `uint256` (`int256` below zero), the word YAML blueprints mostly
+    /// declare.
     fn const_value(&self, c: &ConstValue, ty: Option<Ty<'g>>, span: Span) -> R<DynSolValue> {
         Ok(match c {
-            ConstValue::Int(i) if !i.is_negative() => {
-                let bits = match ty.map(|t| t.peel_refs().kind) {
-                    Some(TyKind::Elementary(ElementaryType::UInt(s))) => s.bits().into(),
-                    _ => 256,
-                };
-                DynSolValue::Uint(i.as_u256().unwrap(), bits)
+            ConstValue::Int(i) => {
+                let ty = ty
+                    .and_then(|t| self.sol_type(t, span).ok())
+                    .filter(|t| matches!(t, DynSolType::Uint(_) | DynSolType::Int(_)))
+                    .unwrap_or(match i.is_negative() {
+                        true => DynSolType::Int(256),
+                        false => DynSolType::Uint(256),
+                    });
+                integer(&ty, &i.as_bigint().to_string()).ok_or_else(|| {
+                    self.reject(span, &format!("the value {i:?}"), "it must fit its type")
+                })?
             }
             ConstValue::Bool(b) => DynSolValue::Bool(*b),
             ConstValue::FixedBytes(b) => {
@@ -444,27 +455,11 @@ impl<'g> Lowerer<'g> {
             TyKind::Type(inner) => inner,
             _ => t,
         });
-        let addressish = |t: Option<Ty<'_>>| {
-            t.is_some_and(|t| {
-                matches!(
-                    t.kind,
-                    TyKind::Contract(_) | TyKind::Elementary(ElementaryType::Address(_))
-                )
-            })
-        };
-        // `uint256` and `bytes32` are the same 32-byte word in Weiroll state.
-        let word = |t: Option<Ty<'_>>| {
-            t.is_some_and(|t| {
-                matches!(
-                    t.kind,
-                    TyKind::Elementary(ElementaryType::UInt(s)) if s.bits() == 256
-                ) || matches!(
-                    t.kind,
-                    TyKind::Elementary(ElementaryType::FixedBytes(s)) if s.bytes() == 32
-                )
-            })
-        };
-        if (addressish(from) && addressish(to)) || (word(from) && word(to)) {
+        // A conversion that cannot change the ABI word is transparent: the value keeps the
+        // type it had. Converting a number literal gives it the target type.
+        if let (Some(from), Some(to)) = (from.and_then(word_kind), to.and_then(word_kind))
+            && same_word(from, to)
+        {
             return self.expr(&args[0]);
         }
         if let Ok(c) = self.gcx.const_eval().eval_expr(e) {
@@ -476,7 +471,7 @@ impl<'g> Lowerer<'g> {
         Err(self.reject(
             e.span,
             &format!("the conversion `{}`", self.snippet(e.span)),
-            "only conversions between address and contract types and constant conversions are accepted",
+            "only conversions that keep the ABI word, such as widening, and constant conversions are accepted",
         ))
     }
 
@@ -492,6 +487,17 @@ impl<'g> Lowerer<'g> {
                 _ => None,
             })
             .collect();
+        // `abi.encode(a, b)` of every value a call returned, in order, as in
+        // `(int56[] memory a, uint160[] memory b) = pool.observe(...)`.
+        if let Some(Val::Part { call, .. }) = vals.first()
+            && matches!(&self.calls[*call].returns, Some(DynSolType::Tuple(ts)) if ts.len() == vals.len())
+            && vals
+                .iter()
+                .enumerate()
+                .all(|(i, v)| matches!(v, Val::Part { call: c, index } if c == call && *index == i))
+        {
+            return Ok(Val::Encoded(*call));
+        }
         if let Some(&(call, _)) = subs.first()
             && subs.len() == vals.len()
             && subs.iter().all(|(c, _)| *c == call)
@@ -505,7 +511,7 @@ impl<'g> Lowerer<'g> {
         Err(self.reject(
             e.span,
             &format!("`{}`", self.snippet(e.span)),
-            "abi.encode is accepted only around the whole static return value of an earlier call",
+            "abi.encode is accepted only around the whole return value of an earlier call",
         ))
     }
 
@@ -718,6 +724,13 @@ impl<'g> Lowerer<'g> {
                     .collect::<R<_>>()?,
                 fixed,
             ),
+            Val::Part { .. } => {
+                return Err(self.reject(
+                    span,
+                    "one value of a call that returns several",
+                    "pass all of them to `abi.encode` for a helper that reads its words",
+                ));
+            }
             Val::Meta(_) => {
                 return Err(self.reject(
                     span,
@@ -818,6 +831,21 @@ impl<'g> Lowerer<'g> {
                         self.calls[i].used = true;
                     }
                     self.env.insert(*id, v);
+                }
+                StmtKind::DeclMulti(ids, init) => {
+                    let Val::Ret(call) = self.expr(init)? else {
+                        return Err(self.reject(
+                            s.span,
+                            "this declaration",
+                            "declare several locals only from a call that returns several values",
+                        ));
+                    };
+                    self.calls[call].used = true;
+                    for (index, id) in ids.iter().enumerate() {
+                        if let Some(id) = id {
+                            self.env.insert(*id, Val::Part { call, index });
+                        }
+                    }
                 }
                 StmtKind::Expr(e) if matches!(e.kind, ExprKind::Call(..)) => {
                     self.expr(e)?;
@@ -940,11 +968,52 @@ pub(crate) fn literal_value(l: &ir::Literal) -> &DynSolValue {
 
 /// The type a struct-field extraction returns: the field's own type, which fits one word.
 fn word_type(ty: DynSolType) -> Option<DynSolType> {
-    Some(match ty {
-        DynSolType::Address => DynSolType::Address,
-        DynSolType::Uint(n) => DynSolType::Uint(n),
-        DynSolType::Bool => DynSolType::Bool,
-        DynSolType::FixedBytes(32) => DynSolType::FixedBytes(32),
+    matches!(
+        ty,
+        DynSolType::Address
+            | DynSolType::Bool
+            | DynSolType::Uint(_)
+            | DynSolType::Int(_)
+            | DynSolType::FixedBytes(_)
+    )
+    .then_some(ty)
+}
+
+/// An integer of type `ty` (`uintN` or `intN`) from its decimal digits; `None` if it does
+/// not fit.
+pub(crate) fn integer(ty: &DynSolType, digits: &str) -> Option<DynSolValue> {
+    ty.coerce_str(digits).ok()
+}
+
+/// How a value type is laid out in its ABI word.
+#[derive(Clone, Copy)]
+enum Word {
+    Address,
+    Uint(u16),
+    Int(u16),
+    Bytes(u16),
+}
+
+fn word_kind(t: Ty<'_>) -> Option<Word> {
+    Some(match t.peel_refs().kind {
+        TyKind::Contract(_) | TyKind::Elementary(ElementaryType::Address(_)) => Word::Address,
+        TyKind::Elementary(ElementaryType::UInt(s)) => Word::Uint(s.bits()),
+        TyKind::Elementary(ElementaryType::Int(s)) => Word::Int(s.bits()),
+        TyKind::Elementary(ElementaryType::FixedBytes(s)) => Word::Bytes(s.bytes().into()),
+        TyKind::Udvt(inner, _) => return word_kind(inner),
         _ => return None,
     })
+}
+
+/// Whether converting `from` to `to` leaves every value's ABI word unchanged: widening keeps
+/// unsigned (zero-padded), signed (sign-extended) and fixed-bytes (right-padded) words, an
+/// address is a `uint160`, and the 32-byte types share one word.
+fn same_word(from: Word, to: Word) -> bool {
+    use Word::*;
+    let full = |w| matches!(w, Uint(256) | Int(256) | Bytes(32));
+    match (from, to) {
+        (Address, Address) | (Address, Uint(160)) | (Uint(160), Address) => true,
+        (Uint(a), Uint(b)) | (Int(a), Int(b)) | (Bytes(a), Bytes(b)) => a <= b,
+        _ => full(from) && full(to),
+    }
 }

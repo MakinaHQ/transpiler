@@ -19,7 +19,7 @@ use transpiler::{
     types::{InputType, InstructionType, MetaTypeData},
 };
 
-use crate::lower::{Lowerer, Op, R, Val, literal_value};
+use crate::lower::{Lowerer, Op, R, Val, integer, literal_value};
 
 /// NatSpec tags this frontend reads, per place. Any other `@custom:` tag is an error.
 const CONTRACT_TAGS: &[&str] = &["group", "label", "protocol", "debt", "position-tokens"];
@@ -215,15 +215,17 @@ impl<'g> Lowerer<'g> {
                 if gcx.hir.variable(vid).is_immutable()
                     && let Some(Val::Lit(l)) = self.env.get(&vid)
                 {
-                    // Like a YAML instruction input, the value keeps its declared integer width.
+                    // Like a YAML instruction input, the value keeps its declared integer type.
                     let ty =
                         self.sol_type(gcx.type_of_item(vid.into()), gcx.hir.variable(vid).span)?;
-                    let v = match (literal_value(l), ty) {
-                        (DynSolValue::Uint(v, _), DynSolType::Uint(bits)) => {
-                            DynSolValue::Uint(*v, bits)
-                        }
-                        (v, _) => v.clone(),
+                    let digits = match literal_value(l) {
+                        DynSolValue::Uint(v, _) => Some(v.to_string()),
+                        DynSolValue::Int(v, _) => Some(v.to_string()),
+                        _ => None,
                     };
+                    let v = digits
+                        .and_then(|d| integer(&ty, &d))
+                        .unwrap_or_else(|| literal_value(l).clone());
                     self.env.insert(vid, Val::Lit(ir::Literal::Input(v)));
                 }
             }
