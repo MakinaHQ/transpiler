@@ -1,0 +1,23 @@
+# From makina-integrations e048b0b machines/tstETH2/mainnet/caliber.yaml
+config:
+  caliber_address:
+    type: "address"
+    value: "0xCb8AcA2f661f41200B863A2Abac54c2E6d2dAB07"
+  aavev3_core_instance:
+    type: "address"
+    value: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
+  etherfi_async_redeemer_address:
+    type: "address"
+    value: "0x9C41D1CE48b6118331fAa79AD403C2Ce9c6eE45F" # THIS IS TEST CONTRACT AND NOT AUDITED
+
+
+positions:
+  - id: "322046840994279646166683717130453698757"
+    group_id: "0"
+    description: "EtherFi Async Redemption (weETH/wstETH → WETH)"
+    instructions: !include "./instructions/etherfi-async-redemption.yaml"
+    vars:
+      label: "EtherFi Async Redemption"
+      weeth_address: 0xCd5fE23C85820F7B72D0926FC9b05b43E359b7ee
+      weth_address: 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2
+      wsteth_address: 0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0
