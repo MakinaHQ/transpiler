@@ -18,6 +18,7 @@ interface IUnsignedMath {
 interface ICaliberHelper {
     /// Returns word `index` of an ABI-encoded static tuple.
     function extractElementFromStaticTuple(bytes calldata data, uint256 index) external pure returns (uint256);
+    function addressEq(address a, address b) external pure returns (bool);
     /// The same word, read as `bytes32`.
     /// @custom:selector extractElementFromStaticTuple(bytes,uint256)
     function extractWord(bytes calldata data, uint256 index) external pure returns (bytes32);
@@ -32,6 +33,9 @@ interface IBooleanHelper {
 
 interface IKeyValueStore {
     function get(bytes32 key) external view returns (uint256);
+    /// The same word, read as an address.
+    /// @custom:selector get(bytes32)
+    function getAddress(bytes32 key) external view returns (address);
     function set(bytes32 key, bytes32 value) external;
     function reset(bytes32 key) external;
 }
