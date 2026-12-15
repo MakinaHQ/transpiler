@@ -34,8 +34,8 @@ pub(crate) type R<T> = miette::Result<T>;
 const EXTRACT: &str = "extractElementFromStaticTuple(bytes,uint256)";
 
 /// Lowers every concrete contract defined in `source` to one position each, in source order.
-/// Position IDs come from `lock`, a TOML map from contract name to decimal ID. Imports are
-/// resolved relative to `source`'s directory.
+/// Position IDs come from `lock`, a TOML map from contract name to decimal ID. Relative
+/// imports resolve from the importing file.
 pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
     let source = source
         .canonicalize()
@@ -43,11 +43,8 @@ pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
     let root = source.parent().unwrap().to_path_buf();
     let lock = crate::position::read_lock(lock)?;
 
-    let opts = solar::config::CompileOpts {
-        base_path: Some(root.clone()),
-        ..Default::default()
-    };
-    let sess = Session::builder().opts(opts).with_stderr_emitter().build();
+    // Without a base path, relative imports resolve from the importing file's absolute path.
+    let sess = Session::builder().with_stderr_emitter().build();
     let mut compiler = Compiler::new(sess);
     let analysed = compiler.enter_mut(|c| -> solar::interface::Result<bool> {
         let mut pcx = c.parse();

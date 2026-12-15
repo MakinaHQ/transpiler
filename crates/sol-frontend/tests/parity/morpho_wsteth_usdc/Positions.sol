@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import {IMorpho, Id} from "./IMorpho.sol";
-import {IERC20, ICaliberHelper, IUnsignedMath} from "./Interfaces.sol";
-import {MakinaPosition} from "./MakinaPosition.sol";
-import {MorphoCollateral, MorphoDebt} from "./Morpho.sol";
+import {IMorpho, Id} from "../../sol/IMorpho.sol";
+import {IERC20, ICaliberHelper, IUnsignedMath} from "../../sol/Interfaces.sol";
+import {MakinaPosition} from "../../sol/MakinaPosition.sol";
+import {MorphoCollateral, MorphoDebt} from "../../sol/Morpho.sol";
 
 /// intMkroywstETH mainnet caliber config.
 abstract contract Machine is

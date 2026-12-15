@@ -2,6 +2,7 @@
 //! Solidity positions it should match (`Positions.sol`, with IDs in `positions.lock`). Each
 //! side is lowered on its own and the two `ir::Program`s must be equal. Only source locations
 //! are cleared; everything else, including the `tokens` table, is compared as is.
+//! Solidity shared between cases (interfaces, protocol contracts) lives in `tests/sol/`.
 
 use std::path::{Path, PathBuf};
 
@@ -94,25 +95,30 @@ fn parity() {
 /// `repayAsset` repays with `shares = 0`; the mutant passes `1`.
 #[test]
 fn changed_operand_fails_parity() {
-    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity/morpho_wsteth_usdc");
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let case = tests.join("parity/morpho_wsteth_usdc");
+    // Mirror the `parity/<case>` and `sol` layout so relative imports still resolve.
     let tmp = std::env::temp_dir().join(format!("sol-frontend-mutant-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp).unwrap();
-    for entry in std::fs::read_dir(&case).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_some_and(|e| e == "sol" || e == "lock") {
-            std::fs::copy(&path, tmp.join(path.file_name().unwrap())).unwrap();
+    let (tmp_case, tmp_sol) = (tmp.join("parity/case"), tmp.join("sol"));
+    for (from, to) in [(&case, &tmp_case), (&tests.join("sol"), &tmp_sol)] {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "sol" || e == "lock") {
+                std::fs::copy(&path, to.join(path.file_name().unwrap())).unwrap();
+            }
         }
     }
     let original = "MORPHO.repay(params, amount_to_repay, 0, CALIBER, \"\");";
-    let morpho = std::fs::read_to_string(tmp.join("Morpho.sol")).unwrap();
+    let morpho = std::fs::read_to_string(tmp_sol.join("Morpho.sol")).unwrap();
     assert_eq!(morpho.matches(original).count(), 1);
     std::fs::write(
-        tmp.join("Morpho.sol"),
+        tmp_sol.join("Morpho.sol"),
         morpho.replace(original, &original.replace(", 0,", ", 1,")),
     )
     .unwrap();
 
-    let failure = compare(&case, sol(&tmp)).expect("the mutant must not match the YAML");
+    let failure = compare(&case, sol(&tmp_case)).expect("the mutant must not match the YAML");
     std::fs::remove_dir_all(&tmp).unwrap();
     assert!(failure.contains("IR differs"), "{failure}");
     // pretty_assertions marks lines with `<` (yaml) and `>` (sol), wrapped in ANSI colors.
