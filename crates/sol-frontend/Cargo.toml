@@ -1,0 +1,18 @@
+[package]
+name = "sol-frontend"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Spike: lowers a Solidity subset into the transpiler's bound IR"
+
+[dependencies]
+transpiler = { path = "../.." }
+# Pinned: the lowering walks Solar's typed HIR, whose API changes between releases.
+solar = { package = "solar-compiler", version = "=0.3.1", default-features = false }
+alloy-primitives = "1"
+alloy-dyn-abi = "1"
+miette = { version = "7.1.0", features = ["fancy"] }
+toml = "0.8.20"
+
+[dev-dependencies]
+pretty_assertions = "1"
