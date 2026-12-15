@@ -104,8 +104,10 @@ pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
 #[derive(Clone)]
 pub(crate) enum Val {
     Lit(ir::Literal),
-    /// A parameter of the entry function, by index.
-    Slot(usize),
+    /// A parameter of the entry function, or one field of a meta-type struct parameter.
+    Slot(SlotKey),
+    /// A meta-type struct parameter, by index; read through its fields.
+    Meta(usize),
     /// The whole return value of a pending call.
     Ret(usize),
     /// A static part of a pending call's return value, starting at word `offset` of the
@@ -119,10 +121,13 @@ pub(crate) enum Val {
     Encoded(usize),
 }
 
+/// `(parameter index, meta-type field index)`.
+pub(crate) type SlotKey = (usize, Option<usize>);
+
 /// An operand that still refers to pending calls.
 pub(crate) enum Op {
     Lit(ir::Literal),
-    Slot(usize),
+    Slot(SlotKey),
     Ret(usize),
     /// Word `.1` of call `.0`'s return, extracted through the caliber helper.
     Field(usize, usize),
@@ -153,8 +158,8 @@ pub(crate) struct Lowerer<'g> {
     pub(crate) env: HashMap<VariableId, Val>,
     pub(crate) calls: Vec<PendingCall>,
     /// Parameters the current function reads, and their slot order once known.
-    pub(crate) used_slots: BTreeSet<usize>,
-    pub(crate) slot_index: HashMap<usize, usize>,
+    pub(crate) used_slots: BTreeSet<SlotKey>,
+    pub(crate) slot_index: HashMap<SlotKey, usize>,
 }
 
 impl<'g> Lowerer<'g> {
@@ -351,6 +356,15 @@ impl<'g> Lowerer<'g> {
         let TyKind::Struct(sid) = base_ty.peel_refs().kind else {
             unreachable!()
         };
+        let fields = self.gcx.hir.strukt(sid).fields;
+        let idx = fields
+            .iter()
+            .position(|&f| self.gcx.hir.variable(f).name == Some(field))
+            .unwrap();
+        let base_val = self.expr(base)?;
+        if let Val::Meta(p) = base_val {
+            return Ok(Val::Slot((p, Some(idx))));
+        }
         if self.words_of(base_ty).is_none() {
             return Err(self.reject(
                 e.span,
@@ -358,12 +372,7 @@ impl<'g> Lowerer<'g> {
                 "only static structs can be split into words for the caliber helper",
             ));
         }
-        let fields = self.gcx.hir.strukt(sid).fields;
-        let idx = fields
-            .iter()
-            .position(|&f| self.gcx.hir.variable(f).name == Some(field))
-            .unwrap();
-        let Val::Sub { call, offset, .. } = self.expr(base)? else {
+        let Val::Sub { call, offset, .. } = base_val else {
             return Err(self.reject(
                 e.span,
                 "this field read",
@@ -627,6 +636,13 @@ impl<'g> Lowerer<'g> {
                 self.calls[i].used = true;
                 Op::Ret(i)
             }
+            Val::Meta(_) => {
+                return Err(self.reject(
+                    span,
+                    "passing a meta-type parameter whole",
+                    "read its fields; each field is its own input slot",
+                ));
+            }
             Val::Sub { call, offset, sid } => {
                 if self.calls[call].words.is_none() {
                     return Err(self.reject(
@@ -766,7 +782,7 @@ impl<'g> Lowerer<'g> {
     /// call that returned it, and resolves operands to IR operands.
     pub(crate) fn finalize(&self) -> R<(Vec<ir::Call>, impl Fn(&Op) -> ir::Operand + use<>)> {
         type Index = HashMap<(usize, Option<usize>), usize>;
-        fn resolve(index: &Index, slots: &HashMap<usize, usize>, op: &Op) -> ir::Operand {
+        fn resolve(index: &Index, slots: &HashMap<SlotKey, usize>, op: &Op) -> ir::Operand {
             match op {
                 Op::Lit(l) => ir::Operand::Literal(l.clone()),
                 Op::Slot(k) => ir::Operand::Slot(slots[k]),

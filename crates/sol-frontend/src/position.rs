@@ -3,22 +3,27 @@
 
 use std::{collections::BTreeMap, path::Path};
 
+use alloy_dyn_abi::DynSolType;
 use alloy_primitives::{Address, U256};
 use miette::miette;
 use solar::{
     interface::{Ident, Span, Symbol},
-    sema::hir::{ExprKind, FunctionId, ItemId, NatSpecKind, Res, StmtKind, VariableId},
+    sema::{
+        hir::{ExprKind, FunctionId, ItemId, NatSpecKind, Res, StmtKind, VariableId},
+        ty::TyKind,
+    },
 };
 use transpiler::{
     core::ir,
-    types::{InputType, InstructionType},
+    meta_sol_types::MetaDynSolType,
+    types::{InputType, InstructionType, MetaTypeData},
 };
 
 use crate::lower::{Lowerer, Op, R, Val, literal_value};
 
 /// NatSpec tags this frontend reads, per place. Any other `@custom:` tag is an error.
 const CONTRACT_TAGS: &[&str] = &["group", "label", "protocol", "debt", "position-tokens"];
-const FUNCTION_TAGS: &[&str] = &["management", "accounting", "affected", "slot"];
+const FUNCTION_TAGS: &[&str] = &["management", "accounting", "harvest", "affected", "slot"];
 
 pub(crate) fn read_lock(path: &Path) -> R<BTreeMap<String, String>> {
     let text = std::fs::read_to_string(path).map_err(|e| miette!("{}: {e}", path.display()))?;
@@ -299,14 +304,15 @@ impl<'g> Lowerer<'g> {
         self.check_tags(fid, FUNCTION_TAGS)?;
         let tags = self.tags(fid);
         let has = |n: &str| tags.iter().any(|t| t.name == n);
-        let instruction_type = match (has("management"), has("accounting")) {
-            (true, false) => InstructionType::Management,
-            (false, true) => InstructionType::Accounting,
+        let instruction_type = match (has("management"), has("accounting"), has("harvest")) {
+            (true, false, false) => InstructionType::Management,
+            (false, true, false) => InstructionType::Accounting,
+            (false, false, true) => InstructionType::Harvest,
             _ => {
                 return Err(self.error(
                     f.name.unwrap().span,
                     format!(
-                        "`{fname}` needs exactly one of `@custom:management` or `@custom:accounting`"
+                        "`{fname}` needs exactly one of `@custom:management`, `@custom:accounting` or `@custom:harvest`"
                     ),
                     "position function",
                     None,
@@ -324,8 +330,16 @@ impl<'g> Lowerer<'g> {
         let saved = self.env.clone();
         self.calls.clear();
         self.used_slots.clear();
+        let mut metas = vec![];
         for (i, &p) in f.parameters.iter().enumerate() {
-            self.env.insert(p, Val::Slot(i));
+            let meta = self.meta_struct(p)?;
+            let v = if meta {
+                Val::Meta(i)
+            } else {
+                Val::Slot((i, None))
+            };
+            self.env.insert(p, v);
+            metas.push(meta);
         }
         let body = f.body.map(|b| b.stmts).unwrap_or_default();
         let returned = self.block(body)?.unwrap_or_default();
@@ -341,9 +355,10 @@ impl<'g> Lowerer<'g> {
                 None,
             ));
         }
-        // Like the YAML parser, slots are the parameters calls read, in declaration order.
+        // Like the YAML parser, slots are the parameters (and meta-type fields) calls read, in
+        // declaration order.
         for (i, &p) in f.parameters.iter().enumerate() {
-            if !self.used_slots.contains(&i) {
+            if !metas[i] && !self.used_slots.contains(&(i, None)) {
                 return Err(self.error(
                     gcx.hir.variable(p).span,
                     "this parameter is never used",
@@ -352,7 +367,8 @@ impl<'g> Lowerer<'g> {
                 ));
             }
         }
-        self.slot_index = (0..f.parameters.len()).map(|i| (i, i)).collect();
+        let order: Vec<_> = self.used_slots.iter().copied().collect();
+        self.slot_index = order.iter().enumerate().map(|(i, k)| (*k, i)).collect();
         let (calls, resolve) = self.finalize()?;
         let outputs = outputs
             .into_iter()
@@ -369,11 +385,9 @@ impl<'g> Lowerer<'g> {
                 )),
             })
             .collect::<R<_>>()?;
-        let slots = f
-            .parameters
+        let slots = order
             .iter()
-            .enumerate()
-            .map(|(i, &p)| self.slot(fid, i, p))
+            .map(|&(i, field)| self.slot(fid, i, f.parameters[i], field))
             .collect::<R<_>>()?;
         if !has("affected") {
             return Err(self.error(
@@ -455,7 +469,60 @@ impl<'g> Lowerer<'g> {
             .collect()
     }
 
-    fn slot(&mut self, fid: FunctionId, index: usize, p: VariableId) -> R<ir::Slot> {
+    /// Whether a parameter is a struct named after a transpiler meta type (`MerklClaimData`,
+    /// ...), checked field by field against the meta type's definition.
+    fn meta_struct(&self, p: VariableId) -> R<bool> {
+        let TyKind::Struct(sid) = self.gcx.type_of_item(p.into()).peel_refs().kind else {
+            return Ok(false);
+        };
+        let strukt = self.gcx.hir.strukt(sid);
+        let span = self.gcx.hir.variable(p).span;
+        let Some(meta) = MetaDynSolType::from_name(strukt.name.as_str()) else {
+            return Err(self.reject(
+                span,
+                "a struct parameter that is not a meta type",
+                "struct parameters must be one of the transpiler's meta types, such as SwapData",
+            ));
+        };
+        let DynSolType::CustomStruct {
+            prop_names, tuple, ..
+        } = meta.to_dyn_sol_type()
+        else {
+            unreachable!()
+        };
+        let ours = strukt
+            .fields
+            .iter()
+            .zip(self.gcx.struct_field_types(sid))
+            .map(|(&f, &t)| {
+                Ok((
+                    self.gcx.hir.variable(f).name.unwrap().to_string(),
+                    self.sol_type(t, span)?,
+                ))
+            })
+            .collect::<R<Vec<_>>>()?;
+        let theirs: Vec<_> = prop_names.into_iter().zip(tuple).collect();
+        if ours != theirs {
+            return Err(self.error(
+                span,
+                format!(
+                    "struct `{}` does not match the meta type's fields {theirs:?}",
+                    strukt.name
+                ),
+                "meta-type parameter",
+                None,
+            ));
+        }
+        Ok(true)
+    }
+
+    fn slot(
+        &mut self,
+        fid: FunctionId,
+        index: usize,
+        p: VariableId,
+        field: Option<usize>,
+    ) -> R<ir::Slot> {
         let var = self.gcx.hir.variable(p);
         let name = var.name.unwrap().to_string();
         let description = self
@@ -491,16 +558,36 @@ impl<'g> Lowerer<'g> {
             }
         };
         let ty = self.gcx.type_of_item(p.into());
+        // A meta-type field is the slot `<parameter>.<field>`, as the YAML frontend names it.
+        if let (Some(i), TyKind::Struct(sid)) = (field, ty.peel_refs().kind) {
+            let strukt = self.gcx.hir.strukt(sid);
+            let fname = self
+                .gcx
+                .hir
+                .variable(strukt.fields[i])
+                .name
+                .unwrap()
+                .to_string();
+            return Ok(ir::Slot {
+                name: format!("{name}.{fname}"),
+                ty: self.sol_type(self.gcx.struct_field_types(sid)[i], var.span)?,
+                description,
+                input_type,
+                meta_type: Some(MetaTypeData {
+                    r#type: strukt.name.to_string(),
+                    name,
+                    field: fname,
+                }),
+            });
+        }
         if matches!(
             ty.peel_refs().kind,
-            solar::sema::ty::TyKind::Struct(_)
-                | solar::sema::ty::TyKind::DynArray(_)
-                | solar::sema::ty::TyKind::Array(..)
+            TyKind::Struct(_) | TyKind::DynArray(_) | TyKind::Array(..)
         ) {
             return Err(self.reject(
                 var.span,
-                "a struct or array parameter",
-                "parameters must be elementary types for now",
+                "an array parameter",
+                "parameters must be elementary types or meta types for now",
             ));
         }
         Ok(ir::Slot {
