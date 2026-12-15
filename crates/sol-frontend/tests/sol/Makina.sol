@@ -106,3 +106,65 @@ abstract contract MakinaMachine is MakinaPosition {
         KV.reset(PENDING_SHARES_KEY);
     }
 }
+
+/// Deposits to an off-chain custodian, capped, with the outstanding claim in the key-value
+/// store: instructions/makina-custodian-deposit.yaml.
+/// @custom:protocol makina
+abstract contract MakinaCustodianDeposit is MakinaPosition {
+    IKeyValueStore internal immutable KV;
+    bytes32 internal immutable KEY;
+    IERC20 internal immutable TOKEN;
+    address internal immutable RECIPIENT;
+    uint256 internal immutable MAX_DEPOSIT;
+    uint256 internal immutable RESIDUAL_CLAIM;
+    IBooleanHelper internal immutable BOOLEAN_HELPER;
+
+    constructor(
+        IKeyValueStore kv,
+        bytes32 key,
+        IERC20 token,
+        address recipient,
+        uint256 maxDeposit,
+        uint256 residualClaim,
+        IBooleanHelper booleanHelper
+    ) {
+        KV = kv;
+        KEY = key;
+        TOKEN = token;
+        RECIPIENT = recipient;
+        MAX_DEPOSIT = maxDeposit;
+        RESIDUAL_CLAIM = residualClaim;
+        BOOLEAN_HELPER = booleanHelper;
+    }
+
+    /// @custom:management
+    /// @custom:affected TOKEN
+    /// @param deposit_amount Amount to send, in the token's own decimals. Reverts unless outstanding + this <= max_deposit_amount.
+    function depositCapped(uint256 deposit_amount) external {
+        uint256 outstanding = KV.get(KEY);
+        uint256 newTotal = MATH.add(outstanding, deposit_amount);
+        BOOLEAN_HELPER.revertIfTrue(CALIBER_HELPER.gt(newTotal, MAX_DEPOSIT));
+        TOKEN.transfer(RECIPIENT, deposit_amount);
+        KV.set(KEY, bytes32(newTotal));
+    }
+
+    /// @custom:harvest
+    /// @custom:affected none
+    function settleFull() external {
+        KV.set(KEY, bytes32(uint256(0)));
+    }
+
+    /// @custom:harvest
+    /// @custom:affected none
+    function settleResidual() external {
+        uint256 outstanding = KV.get(KEY);
+        uint256 clamped = MATH.min(RESIDUAL_CLAIM, outstanding);
+        KV.set(KEY, bytes32(clamped));
+    }
+
+    /// @custom:accounting
+    /// @custom:affected TOKEN
+    function accountClaim() external view returns (uint256, uint256) {
+        return (KV.get(KEY), type(uint256).max);
+    }
+}

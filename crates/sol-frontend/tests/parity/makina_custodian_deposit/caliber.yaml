@@ -1,0 +1,43 @@
+# From makina-integrations e048b0b machines/dmg/mainnet/caliber.yaml
+config:
+  caliber_address:
+    type: "address"
+    value: "0xd36f095556d5717fd9231a2091e8e98beb7cb621"
+  key_value_store_address:
+    type: "address"
+    value: "0x22b0214F224ccc1Ae6026A034929325A560423f6"
+  caliber_helper_address:
+    type: "address"
+    value: "0x6E2ED2f457c41F38556Ab0c2b1185cc9e6563d8D"
+  unsigned_math_helper_address:
+    type: "address"
+    value: "0x3D623B199E290358416415eA7e05B635E442e3c0"
+  math_helper_address:
+    type: "address"
+    value: "0x3D623B199E290358416415eA7e05B635E442e3c0"
+  bytes32_helper_address:
+    type: "address"
+    value: "0x74DC739B8F98ad0F76Cd8900695DD8D5083E45D3"
+  boolean_helper_address:
+    type: "address"
+    value: "0x00c93e3b09Ca2f544487d4298339765EadCD8353"
+  morpho_address:
+    type: "address"
+    value: "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb"
+  aave_horizon_pool_address:
+    type: "address"
+    value: "0xAe05Cd22df81871bc7cC2a04BeCfb516bFe332C8"
+
+
+positions:
+  - id: "11700053247407221328952389217009027446166702428890812784458460472563724446166" # keccak256("midas.mglobal.custodian-deposit")
+    group_id: "0"
+    description: "Midas mGlobal Full Redemption MPC Deposit (claim)"
+    instructions: !include "./instructions/makina-custodian-deposit.yaml"
+    vars:
+      label: "mGLOBAL MPC Deposit"
+      token_address: 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48
+      recipient_address: "0x4861D1Dd5715F03609fB60584883A48f16120a2c" # Midas MPC deposit wallet for mGLOBAL (EOA). NOT the vault, NOT any Makina address.
+      kv_store_key: "${keccak256(makina.mainnet.midas.mglobal-custodian-deposit)}"
+      max_deposit_amount: "70000000000" # 70,000 USDC (6 dec) — ceiling on cumulative outstanding
+      residual_claim_amount: "0" # set only when shipping a settle_residual release
