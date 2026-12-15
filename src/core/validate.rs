@@ -43,6 +43,25 @@ pub fn validate_program(program: &ir::Program) -> miette::Result<()> {
                 ),
             ));
         }
+
+        // An unconsumed return type changes nothing the instruction computes, so the IR
+        // leaves it out and every frontend produces the same IR for the same calls.
+        for inst in &position.instructions {
+            let action = &inst.action;
+            if let Some(call) = (0..action.calls.len())
+                .find(|&c| action.calls[c].returns.is_some() && !action.consumes_return(c))
+            {
+                return Err(position_error(
+                    index,
+                    position,
+                    format!(
+                        "call {call} of instruction (protocol \"{}\", action \"{}\", label \"{}\") \
+                         declares a return that no operand or output consumes",
+                        inst.protocol, inst.name, inst.label
+                    ),
+                ));
+            }
+        }
     }
     check_unique_keys(program)
 }
@@ -81,9 +100,12 @@ fn check_unique_keys(program: &ir::Program) -> miette::Result<()> {
 mod test {
     use std::path::PathBuf;
 
+    use alloy::dyn_abi::DynSolValue;
+
     use crate::{
         core::{
             codegen::lower_program,
+            ir,
             parser::{
                 common::ParserError,
                 positions::{parser::PositionParser, types::Root},
@@ -177,6 +199,25 @@ mod test {
         ));
 
         program.positions[0].is_debt = false;
+        assert_eq!(lower_program(&program).unwrap().all_instructions().len(), 4);
+    }
+
+    #[test]
+    fn rejects_unconsumed_returns() {
+        let root = parse("caliber_with_token_list_vars.yaml");
+        let mut program = bind_program(&root.positions, &root.tokens).unwrap();
+        let account = &mut program.positions[0].instructions[1];
+        assert_eq!(account.name, "account");
+        assert_eq!(account.action.outputs[0], ir::Output::Return(0));
+        account.action.outputs[0] = ir::Output::Literal(DynSolValue::Bool(true));
+        let lowered = lower_program(&program).map(|rootfile| rootfile.all_instructions().len());
+        assert!(located_error(lowered).contains(
+            "call 0 of instruction (protocol \"aavev3\", action \"account\", label \"dusd\") \
+             declares a return that no operand or output consumes"
+        ));
+
+        let account = &mut program.positions[0].instructions[1].action;
+        account.calls[0].returns = None;
         assert_eq!(lower_program(&program).unwrap().all_instructions().len(), 4);
     }
 
