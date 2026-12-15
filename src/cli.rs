@@ -44,11 +44,6 @@ pub struct Cli {
     /// Required if instructions refer to `token_list`.
     #[arg(short, long)]
     pub token_list: Option<PathBuf>,
-
-    /// Allow positions without accounting instructions for Makina Lite.
-    #[arg(long, global = true)]
-    #[clap(default_value_t = false)]
-    pub lite: bool,
 }
 
 impl Cli {

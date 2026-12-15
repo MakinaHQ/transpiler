@@ -19,12 +19,7 @@ pub struct Frontend {
 }
 
 /// Parses `input`, binds every instruction to its blueprint and validates the program.
-/// `lite` applies the Makina Lite accounting rule.
-pub fn program_from_yaml(
-    input: &Path,
-    token_list: Option<&Path>,
-    lite: bool,
-) -> miette::Result<Frontend> {
+pub fn program_from_yaml(input: &Path, token_list: Option<&Path>) -> miette::Result<Frontend> {
     for (kind, path) in [("input", Some(input)), ("token list", token_list)] {
         if let Some(path) = path
             && !path.is_file()
@@ -39,6 +34,6 @@ pub fn program_from_yaml(
     let root =
         PositionParser::new(input.to_path_buf(), token_list.map(Path::to_path_buf))?.parse()?;
     let program = bind_program(&root.positions, &root.tokens)?;
-    validate_program(&program, lite)?;
+    validate_program(&program)?;
     Ok(Frontend { root, program })
 }

@@ -6,33 +6,23 @@ use miette::miette;
 
 use crate::{core::ir, types::InstructionType};
 
-/// Checks every rule a bound program must satisfy before lowering. `lite` allows
-/// positions without an accounting instruction (Makina Lite).
-pub fn validate_program(program: &ir::Program, lite: bool) -> miette::Result<()> {
+/// Checks every rule a bound program must satisfy before lowering.
+pub fn validate_program(program: &ir::Program) -> miette::Result<()> {
     for (index, position) in program.positions.iter().enumerate() {
-        let error = |msg: String| match &position.location {
-            Some(location) => location.error(msg).into(),
-            None => miette!("positions[{index}] (id {}): {msg}", position.id),
-        };
-        let count = |ty| {
-            position
-                .instructions
-                .iter()
-                .filter(|inst| inst.instruction_type == ty)
-                .count()
-        };
-        let accounting = count(InstructionType::Accounting);
-        let harvest_only = count(InstructionType::Harvest) == position.instructions.len();
-        if !lite && accounting != 1 && !harvest_only {
-            return Err(error(format!(
-                "position must have exactly one accounting instruction, found {accounting}"
-            )));
-        }
-        if lite && accounting > 1 {
-            return Err(error(format!(
-                "Makina Lite position must have at most one accounting instruction, \
-                 found {accounting}"
-            )));
+        // A second accounting instruction would let the operator choose the valuation.
+        let accounting = position
+            .instructions
+            .iter()
+            .filter(|inst| inst.instruction_type == InstructionType::Accounting)
+            .count();
+        if accounting > 1 {
+            let msg = format!(
+                "position must have at most one accounting instruction, found {accounting}"
+            );
+            return Err(match &position.location {
+                Some(location) => location.error(msg).into(),
+                None => miette!("positions[{index}] (id {}): {msg}", position.id),
+            });
         }
     }
     check_unique_keys(program)
@@ -87,8 +77,8 @@ mod test {
         .unwrap()
     }
 
-    fn compile(root: &Root, lite: bool) -> miette::Result<usize> {
-        lower_program(&bind_program(&root.positions, &root.tokens)?, lite)
+    fn compile(root: &Root) -> miette::Result<usize> {
+        lower_program(&bind_program(&root.positions, &root.tokens)?)
             .map(|rootfile| rootfile.all_instructions().len())
     }
 
@@ -98,35 +88,31 @@ mod test {
     }
 
     #[test]
-    fn enforces_accounting_count() {
+    fn allows_at_most_one_accounting_instruction() {
         let two = parse("caliber_two_accounting.yaml");
-        let none = parse("caliber_without_accounting.yaml");
-        let err = |root, lite| located_error(compile(root, lite));
+        assert!(
+            located_error(compile(&two)).contains("at most one accounting instruction, found 2")
+        );
 
-        assert!(err(&two, false).contains("exactly one accounting instruction, found 2"));
-        assert!(err(&none, false).contains("exactly one accounting instruction, found 0"));
-        assert!(err(&two, true).contains("at most one accounting instruction, found 2"));
-        assert_eq!(compile(&none, true).unwrap(), 1);
-
-        let mut harvest = parse("caliber_without_accounting.yaml");
-        harvest.positions[0].instructions[0].instruction_type = InstructionType::Harvest;
-        assert_eq!(compile(&harvest, false).unwrap(), 1);
+        assert_eq!(
+            compile(&parse("caliber_without_accounting.yaml")).unwrap(),
+            1
+        );
 
         let mut mixed = parse("caliber_two_accounting.yaml");
         mixed.positions[0].instructions[1].instruction_type = InstructionType::Harvest;
         mixed.positions[0].instructions[2].instruction_type = InstructionType::Harvest;
         mixed.positions[0].instructions[2].definition.label = "weth2".into();
-        assert!(err(&mixed, false).contains("found 0"));
-        assert_eq!(compile(&mixed, true).unwrap(), 3);
+        assert_eq!(compile(&mixed).unwrap(), 3);
     }
 
     #[test]
     fn rejects_duplicate_rootfile_keys() {
         let mut root = parse("caliber_with_token_list_vars.yaml");
-        assert_eq!(compile(&root, false).unwrap(), 4);
+        assert_eq!(compile(&root).unwrap(), 4);
 
         root.positions[1].instructions[0].definition.label = "dusd".into();
-        let err = compile(&root, false).unwrap_err().to_string();
+        let err = compile(&root).unwrap_err().to_string();
         assert!(err.contains(
             "duplicate rootfile key (protocol \"aavev3\", action \"deposit\", label \"dusd\")"
         ));
@@ -141,17 +127,17 @@ mod test {
         root.positions[1].id = root.positions[0].id;
         root.positions[1].instructions[1].definition.label = "dusd".into();
         root.positions[1].instructions[1].definition.override_name = Some("balance".into());
-        assert_eq!(compile(&root, false).unwrap(), 4);
+        assert_eq!(compile(&root).unwrap(), 4);
 
         root.positions[0].instructions[1].definition.override_name = Some("balance".into());
-        let err = compile(&root, false).unwrap_err().to_string();
+        let err = compile(&root).unwrap_err().to_string();
         assert!(err.contains("action \"balance\", label \"dusd\""));
         assert!(err.contains("positions[0].instructions[1]"));
         assert!(err.contains("positions[1].instructions[1]"));
 
         let mut root = parse("caliber_with_token_list_vars.yaml");
         root.positions[0].instructions[1].definition.override_name = Some("deposit".into());
-        let err = compile(&root, false).unwrap_err().to_string();
+        let err = compile(&root).unwrap_err().to_string();
         assert!(err.contains("action \"deposit\", label \"dusd\""));
         assert!(err.contains("positions[0].instructions[0]"));
         assert!(err.contains("positions[0].instructions[1]"));
@@ -159,15 +145,9 @@ mod test {
         let root = parse("caliber_with_token_list_vars.yaml");
         let mut program = bind_program(&root.positions, &root.tokens).unwrap();
         program.positions[1].instructions[0].label = "dusd".into();
-        let err = lower_program(&program, false).unwrap_err().to_string();
+        let err = lower_program(&program).unwrap_err().to_string();
         assert!(err.contains("duplicate rootfile key"));
         program.positions[1].instructions[0].protocol = "aavev3-fork".into();
-        assert_eq!(
-            lower_program(&program, false)
-                .unwrap()
-                .all_instructions()
-                .len(),
-            4
-        );
+        assert_eq!(lower_program(&program).unwrap().all_instructions().len(), 4);
     }
 }
