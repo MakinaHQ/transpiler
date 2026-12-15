@@ -33,7 +33,7 @@ cargo run -p transpiler -- -o rootfile.toml -t token_list.json transpile -i inpu
 cargo run -p transpiler -- -t token_list.json root -i input.yaml
 
 # Print the bound, validated program IR (debug output, not a stable format; no rootfile is written)
-cargo run -p transpiler -- -t token_list.json ir -i input.yaml
+cargo run -p transpiler -- -t token_list.json inspect ir -i input.yaml
 ```
 
 ## General notes
@@ -64,7 +64,7 @@ The transpiler has a three-stage pipeline:
 
 ### Key Modules
 
-- `src/cli.rs` - CLI with three subcommands: `transpile`, `root`, `ir`
+- `src/cli.rs` - CLI with three subcommands: `transpile`, `root`, `inspect` (`inspect ir`)
 - `src/core/frontend.rs` - `program_from_yaml`: parses a caliber file, loads each blueprint once and returns a bound, validated `ir::Program` for `codegen::lower_program`
 - `src/core/parser/positions/parser.rs` - Main YAML parser for position definitions
 - `src/core/parser/blueprint/parser.rs` - Blueprint template resolution

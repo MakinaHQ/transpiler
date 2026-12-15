@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use eyre::eyre;
 use miette::miette;
 
-use crate::cli::Command;
+use crate::cli::{Command, InspectTarget};
 use crate::errors::Result;
 use crate::types::Rootfile;
 
@@ -32,7 +32,9 @@ pub fn run(cli: &cli::Cli) -> miette::Result<()> {
             println!("{}", rootfile.root());
             Ok(())
         }
-        Command::Ir => {
+        Command::Inspect {
+            target: InspectTarget::Ir,
+        } => {
             println!("{:#?}", frontend(cli)?.program);
             Ok(())
         }
@@ -172,6 +174,7 @@ mod tests {
             "test_data/token_lists/test.json",
             "-o",
             output.to_str().unwrap(),
+            "inspect",
             "ir",
             "-i",
             input,
