@@ -39,3 +39,13 @@ interface IERC4626 {
 interface IVaultV2LiquidityLens {
     function maxRedeem(address vault, address owner) external view returns (uint256);
 }
+
+/// The MathHelper at 0x3D62...e3c0, with `sub(a, b) = a - b`.
+interface IMathHelper {
+    function add(uint256 a, uint256 b) external pure returns (uint256);
+    function sub(uint256 a, uint256 b) external pure returns (uint256);
+    function min(uint256 a, uint256 b) external pure returns (uint256);
+    function lte(uint256 a, uint256 b) external pure returns (bool);
+    function ternary(bool c, uint256 a, uint256 b) external pure returns (uint256);
+    function mulDiv(uint256 x, uint256 y, uint256 denominator) external pure returns (uint256);
+}

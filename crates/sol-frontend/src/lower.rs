@@ -119,6 +119,10 @@ pub(crate) enum Val {
     },
     /// `abi.encode(...)` of a pending call's whole return value: its raw return bytes.
     Encoded(usize),
+    /// A struct built in place, `S(a, b, ...)`.
+    Tuple(Vec<Val>),
+    /// A dynamic array built by a `@custom:array` function.
+    Array(Vec<Val>),
 }
 
 /// `(parameter index, meta-type field index)`.
@@ -132,6 +136,7 @@ pub(crate) enum Op {
     /// Word `.1` of call `.0`'s return, extracted through the caliber helper.
     Field(usize, usize),
     Tuple(Vec<Op>),
+    Array(Vec<Op>),
 }
 
 pub(crate) struct PendingCall {
@@ -413,6 +418,13 @@ impl<'g> Lowerer<'g> {
         args: &hir::CallArgs<'g>,
     ) -> R<Val> {
         let args = self.unnamed(args, e.span)?;
+        if let Some(TyKind::Type(t)) = self.gcx.type_of_expr(callee.id).map(|t| t.kind)
+            && let TyKind::Struct(_) = t.kind
+        {
+            return Ok(Val::Tuple(
+                args.iter().map(|a| self.expr(a)).collect::<R<_>>()?,
+            ));
+        }
         let from = self.gcx.type_of_expr(args[0].id);
         let to = self.gcx.type_of_expr(callee.id).map(|t| match t.kind {
             TyKind::Type(inner) => inner,
@@ -514,6 +526,9 @@ impl<'g> Lowerer<'g> {
                 "call options such as `{value: ...}`",
                 "native value is not supported by this frontend yet",
             ));
+        }
+        if self.tags(fid).iter().any(|t| t.name == "array") {
+            return self.array(e, fid, args);
         }
         let ExprKind::Member(recv, _) = &callee.kind else {
             return Err(self.reject(
@@ -625,6 +640,34 @@ impl<'g> Lowerer<'g> {
         })
     }
 
+    /// A call to a `@custom:array` function: a pure function that returns its arguments as a
+    /// dynamic array, since Solidity has no dynamic array literals.
+    fn array(
+        &mut self,
+        e: &'g hir::Expr<'g>,
+        fid: FunctionId,
+        args: &'g [hir::Expr<'g>],
+    ) -> R<Val> {
+        let f = self.gcx.hir.function(fid);
+        let ret = f
+            .returns
+            .first()
+            .map(|&r| self.gcx.type_of_item(r.into()).peel_refs().kind);
+        let element_params = f.parameters.iter().all(|&p| {
+            matches!(ret, Some(TyKind::DynArray(t)) if t.peel_refs() == self.gcx.type_of_item(p.into()).peel_refs())
+        });
+        if f.contract.is_some() || f.returns.len() != 1 || !element_params {
+            return Err(self.reject(
+                e.span,
+                "this `@custom:array` function",
+                "it must be a free function returning its parameters as one dynamic array of their type",
+            ));
+        }
+        Ok(Val::Array(
+            args.iter().map(|a| self.expr(a)).collect::<R<_>>()?,
+        ))
+    }
+
     pub(crate) fn operand(&mut self, v: Val, span: Span) -> R<Op> {
         Ok(match v {
             Val::Lit(l) => Op::Lit(l),
@@ -636,6 +679,16 @@ impl<'g> Lowerer<'g> {
                 self.calls[i].used = true;
                 Op::Ret(i)
             }
+            Val::Tuple(vals) => Op::Tuple(
+                vals.into_iter()
+                    .map(|v| self.operand(v, span))
+                    .collect::<R<_>>()?,
+            ),
+            Val::Array(vals) => Op::Array(
+                vals.into_iter()
+                    .map(|v| self.operand(v, span))
+                    .collect::<R<_>>()?,
+            ),
             Val::Meta(_) => {
                 return Err(self.reject(
                     span,
@@ -790,6 +843,9 @@ impl<'g> Lowerer<'g> {
                 Op::Field(i, f) => ir::Operand::Return(index[&(*i, Some(*f))]),
                 Op::Tuple(ops) => {
                     ir::Operand::Tuple(ops.iter().map(|o| resolve(index, slots, o)).collect())
+                }
+                Op::Array(ops) => {
+                    ir::Operand::Array(ops.iter().map(|o| resolve(index, slots, o)).collect())
                 }
             }
         }
