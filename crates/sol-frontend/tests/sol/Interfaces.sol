@@ -13,3 +13,16 @@ interface ICaliberHelper {
     /// Returns word `index` of an ABI-encoded static tuple.
     function extractElementFromStaticTuple(bytes calldata data, uint256 index) external pure returns (uint256);
 }
+
+interface IERC4626 {
+    function balanceOf(address account) external view returns (uint256);
+    function deposit(uint256 assets, address receiver) external returns (uint256);
+    function previewRedeem(uint256 shares) external view returns (uint256);
+    function redeem(uint256 shares, address receiver, address owner) external returns (uint256);
+    function withdraw(uint256 assets, address receiver, address owner) external returns (uint256);
+}
+
+/// Morpho's VaultV2LiquidityLib lens.
+interface IVaultV2LiquidityLens {
+    function maxRedeem(address vault, address owner) external view returns (uint256);
+}
