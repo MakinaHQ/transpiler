@@ -417,7 +417,19 @@ impl<'g> Lowerer<'g> {
                 )
             })
         };
-        if addressish(from) && addressish(to) {
+        // `uint256` and `bytes32` are the same 32-byte word in Weiroll state.
+        let word = |t: Option<Ty<'_>>| {
+            t.is_some_and(|t| {
+                matches!(
+                    t.kind,
+                    TyKind::Elementary(ElementaryType::UInt(s)) if s.bits() == 256
+                ) || matches!(
+                    t.kind,
+                    TyKind::Elementary(ElementaryType::FixedBytes(s)) if s.bytes() == 32
+                )
+            })
+        };
+        if (addressish(from) && addressish(to)) || (word(from) && word(to)) {
             return self.expr(&args[0]);
         }
         if let Ok(c) = self.gcx.const_eval().eval_expr(e) {
@@ -703,6 +715,10 @@ impl<'g> Lowerer<'g> {
                         ));
                     };
                     let v = self.expr(init)?;
+                    // A named result keeps its return type even if unused, like a YAML `return:`.
+                    if let Val::Ret(i) = v {
+                        self.calls[i].used = true;
+                    }
                     self.env.insert(*id, v);
                 }
                 StmtKind::Expr(e) if matches!(e.kind, ExprKind::Call(..)) => {

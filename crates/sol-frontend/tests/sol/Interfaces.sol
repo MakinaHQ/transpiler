@@ -8,11 +8,23 @@ interface IERC20 {
 
 interface IUnsignedMath {
     function mulDiv(uint256 x, uint256 y, uint256 denominator) external pure returns (uint256);
+    function add(uint256 x, uint256 y) external pure returns (uint256);
 }
 
 interface ICaliberHelper {
     /// Returns word `index` of an ABI-encoded static tuple.
     function extractElementFromStaticTuple(bytes calldata data, uint256 index) external pure returns (uint256);
+    function eq(uint256 a, uint256 b) external pure returns (bool);
+}
+
+interface IBooleanHelper {
+    function revertIfFalse(bool value) external pure;
+}
+
+interface IKeyValueStore {
+    function get(bytes32 key) external view returns (uint256);
+    function set(bytes32 key, bytes32 value) external;
+    function reset(bytes32 key) external;
 }
 
 interface IERC4626 {

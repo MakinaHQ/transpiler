@@ -420,7 +420,14 @@ impl<'g> Lowerer<'g> {
             affected_tokens,
             // Like the YAML frontend, position tokens apply to the accounting instruction.
             position_tokens: if instruction_type == InstructionType::Accounting {
-                self.token_list(self.contract.into(), "position-tokens")?
+                let bases = self.gcx.hir.contract(self.contract).linearized_bases;
+                match bases
+                    .iter()
+                    .find(|&&b| self.tag(b, "position-tokens").is_some())
+                {
+                    Some(&b) => self.token_list(b.into(), "position-tokens")?,
+                    None => vec![],
+                }
             } else {
                 vec![]
             },
