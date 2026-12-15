@@ -18,6 +18,9 @@ interface IUnsignedMath {
 interface ICaliberHelper {
     /// Returns word `index` of an ABI-encoded static tuple.
     function extractElementFromStaticTuple(bytes calldata data, uint256 index) external pure returns (uint256);
+    /// The same word, read as `bytes32`.
+    /// @custom:selector extractElementFromStaticTuple(bytes,uint256)
+    function extractWord(bytes calldata data, uint256 index) external pure returns (bytes32);
     function eq(uint256 a, uint256 b) external pure returns (bool);
     function gt(uint256 a, uint256 b) external pure returns (bool);
 }

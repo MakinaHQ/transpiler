@@ -1,0 +1,49 @@
+# From makina-integrations e048b0b machines/dmg/mainnet/caliber.yaml
+config:
+  caliber_address:
+    type: "address"
+    value: "0xd36f095556d5717fd9231a2091e8e98beb7cb621"
+  key_value_store_address:
+    type: "address"
+    value: "0x22b0214F224ccc1Ae6026A034929325A560423f6"
+  caliber_helper_address:
+    type: "address"
+    value: "0x6E2ED2f457c41F38556Ab0c2b1185cc9e6563d8D"
+  unsigned_math_helper_address:
+    type: "address"
+    value: "0x3D623B199E290358416415eA7e05B635E442e3c0"
+  math_helper_address:
+    type: "address"
+    value: "0x3D623B199E290358416415eA7e05B635E442e3c0"
+  bytes32_helper_address:
+    type: "address"
+    value: "0x74DC739B8F98ad0F76Cd8900695DD8D5083E45D3"
+  boolean_helper_address:
+    type: "address"
+    value: "0x00c93e3b09Ca2f544487d4298339765EadCD8353"
+  morpho_address:
+    type: "address"
+    value: "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb"
+  aave_horizon_pool_address:
+    type: "address"
+    value: "0xAe05Cd22df81871bc7cC2a04BeCfb516bFe332C8"
+
+
+positions:
+  - id: "107105013984227281719889157995306791019993505899505825798563134321379102701416" # keccak256("midas.mglobal.redemption")
+    group_id: "0"
+    description: "Midas mGlobal Redemption (async)"
+    instructions: !include "./instructions/midas-redemption.yaml"
+    vars:
+      label: "mGlobal Redemption"
+      redeemer_address: "0x1e0fd66753198c7b8bA64edEe8d41D8628Bf20D7"
+      mtoken_address: 0x7433806912Eae67919e66aea853d46Fa0aef98A8
+      token_out_address: 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48
+      kv_storage_key: "${keccak256(makina.mainnet.midas.mglobal-redemption)}"
+
+  # ── Midas mGLOBAL, full redemption vault (synchronous, fixed rate) ────────
+  # Dedicated vault, NOT the standard redeemer above: settles at a rate frozen when
+  # Midas funds it, avoiding the haircut the standard redeemer applies via its
+  # "mGLOBAL/USD PriceLowered" feed. Gated by waivedFeeRestriction(caliber). Requires
+  # an off-chain cycle (MPC deposit below) and the vault funded before it can execute;
+  # the frozen feed expires, so check it is healthy before starting an unwind.
