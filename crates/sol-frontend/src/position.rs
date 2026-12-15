@@ -17,7 +17,7 @@ use transpiler::{
 use crate::lower::{Lowerer, Op, R, Val, literal_value};
 
 /// NatSpec tags this frontend reads, per place. Any other `@custom:` tag is an error.
-const CONTRACT_TAGS: &[&str] = &["group", "label", "protocol", "debt"];
+const CONTRACT_TAGS: &[&str] = &["group", "label", "protocol", "debt", "position-tokens"];
 const FUNCTION_TAGS: &[&str] = &["management", "accounting", "affected", "slot"];
 
 pub(crate) fn read_lock(path: &Path) -> R<BTreeMap<String, String>> {
@@ -91,7 +91,14 @@ impl<'g> Lowerer<'g> {
         let item = self.gcx.hir.item(scope);
         let res = self
             .gcx
-            .source_path_resolutions(&segments, item.source(), item.contract())
+            .source_path_resolutions(
+                &segments,
+                item.source(),
+                match scope {
+                    ItemId::Contract(c) => Some(c),
+                    _ => item.contract(),
+                },
+            )
             .and_then(|r| r.last().and_then(|r| r.first().copied()));
         let Some(Res::Item(ItemId::Variable(vid))) = res else {
             return Err(self.error(
@@ -368,23 +375,15 @@ impl<'g> Lowerer<'g> {
             .enumerate()
             .map(|(i, &p)| self.slot(fid, i, p))
             .collect::<R<_>>()?;
-        let affected_tokens = match tags.iter().find(|t| t.name == "affected") {
-            Some(t) if t.content == "none" => vec![],
-            Some(t) => t
-                .content
-                .split([',', ' '])
-                .filter(|s| !s.is_empty())
-                .map(|s| self.natspec_address(s, fid.into(), t.span))
-                .collect::<R<_>>()?,
-            None => {
-                return Err(self.error(
-                    f.name.unwrap().span,
-                    "missing `@custom:affected <tokens>` (or `none`)",
-                    "position function",
-                    None,
-                ));
-            }
-        };
+        if !has("affected") {
+            return Err(self.error(
+                f.name.unwrap().span,
+                "missing `@custom:affected <tokens>` (or `none`)",
+                "position function",
+                None,
+            ));
+        }
+        let affected_tokens = self.token_list(fid.into(), "affected")?;
         self.env = saved;
 
         let contract_name = gcx.hir.contract(self.contract).name;
@@ -419,7 +418,12 @@ impl<'g> Lowerer<'g> {
             is_debt: self.inherited_tag("debt").is_some(),
             instruction_type,
             affected_tokens,
-            position_tokens: vec![],
+            // Like the YAML frontend, position tokens apply to the accounting instruction.
+            position_tokens: if instruction_type == InstructionType::Accounting {
+                self.token_list(self.contract.into(), "position-tokens")?
+            } else {
+                vec![]
+            },
             description: self.tag(self.contract, "notice").map(|t| t.content),
             action: ir::Action {
                 calls,
@@ -427,6 +431,21 @@ impl<'g> Lowerer<'g> {
                 slots,
             },
         })
+    }
+
+    /// The addresses `@custom:<tag> A, B` (or `none`) on `item` names, resolved in its scope.
+    fn token_list(&mut self, item: ItemId, tag: &str) -> R<Vec<Address>> {
+        let Some(t) = self.tag(item, tag) else {
+            return Ok(vec![]);
+        };
+        if t.content == "none" {
+            return Ok(vec![]);
+        }
+        t.content
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .map(|s| self.natspec_address(s, item, t.span))
+            .collect()
     }
 
     fn slot(&mut self, fid: FunctionId, index: usize, p: VariableId) -> R<ir::Slot> {
