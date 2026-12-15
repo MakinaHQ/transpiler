@@ -23,7 +23,15 @@ use crate::lower::{Lowerer, Op, R, Val, literal_value};
 
 /// NatSpec tags this frontend reads, per place. Any other `@custom:` tag is an error.
 const CONTRACT_TAGS: &[&str] = &["group", "label", "protocol", "debt", "position-tokens"];
-const FUNCTION_TAGS: &[&str] = &["management", "accounting", "harvest", "affected", "slot"];
+const FUNCTION_TAGS: &[&str] = &[
+    "management",
+    "accounting",
+    "harvest",
+    "flashloan",
+    "affected",
+    "slot",
+    "protocol",
+];
 
 pub(crate) fn read_lock(path: &Path) -> R<BTreeMap<String, String>> {
     let text = std::fs::read_to_string(path).map_err(|e| miette!("{}: {e}", path.display()))?;
@@ -312,15 +320,19 @@ impl<'g> Lowerer<'g> {
         self.check_tags(fid, FUNCTION_TAGS)?;
         let tags = self.tags(fid);
         let has = |n: &str| tags.iter().any(|t| t.name == n);
-        let instruction_type = match (has("management"), has("accounting"), has("harvest")) {
-            (true, false, false) => InstructionType::Management,
-            (false, true, false) => InstructionType::Accounting,
-            (false, false, true) => InstructionType::Harvest,
+        let types = [
+            ("management", InstructionType::Management),
+            ("accounting", InstructionType::Accounting),
+            ("harvest", InstructionType::Harvest),
+            ("flashloan", InstructionType::FlashloanManagement),
+        ];
+        let instruction_type = match types.iter().filter(|(n, _)| has(n)).collect::<Vec<_>>()[..] {
+            [(_, t)] => *t,
             _ => {
                 return Err(self.error(
                     f.name.unwrap().span,
                     format!(
-                        "`{fname}` needs exactly one of `@custom:management`, `@custom:accounting` or `@custom:harvest`"
+                        "`{fname}` needs exactly one of `@custom:management`, `@custom:accounting`, `@custom:harvest` or `@custom:flashloan`"
                     ),
                     "position function",
                     None,
@@ -420,8 +432,10 @@ impl<'g> Lowerer<'g> {
                     None,
                 )
             })?;
+        // A function's own `@custom:protocol` overrides its contract's, as a blueprint's does.
         let protocol = self
-            .inherited_tag("protocol")
+            .tag(fid, "protocol")
+            .or_else(|| self.inherited_tag("protocol"))
             .map(|t| t.content)
             .ok_or_else(|| {
                 self.error(

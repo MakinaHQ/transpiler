@@ -560,7 +560,11 @@ impl<'g> Lowerer<'g> {
                 "call functions of an interface on a constant or immutable",
             ));
         }
-        if let Some(t) = self.tags(fid).into_iter().find(|t| t.name != "notice") {
+        let tags = self.tags(fid);
+        if let Some(t) = tags
+            .iter()
+            .find(|t| t.name != "notice" && t.name != "selector")
+        {
             return Err(self.error(
                 t.span,
                 format!("unsupported tag `@custom:{}` on a called function", t.name),
@@ -631,9 +635,15 @@ impl<'g> Lowerer<'g> {
                     .collect::<R<_>>()?,
             )),
         };
+        // `@custom:selector <signature>` plans the call with the deployed function's selector
+        // where the interface declares a different shape for it.
+        let selector = match tags.iter().find(|t| t.name == "selector") {
+            Some(t) => Selector::from_slice(&keccak256(t.content.as_bytes())[..4]),
+            None => gcx.function_selector(fid),
+        };
         self.calls.push(PendingCall {
             target,
-            selector: gcx.function_selector(fid),
+            selector,
             args: ops,
             returns,
             words,

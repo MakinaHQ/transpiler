@@ -11,6 +11,8 @@ interface IUnsignedMath {
     function mulDiv(uint256 x, uint256 y, uint256 denominator) external pure returns (uint256);
     function add(uint256 x, uint256 y) external pure returns (uint256);
     function min(uint256 x, uint256 y) external pure returns (uint256);
+    function max(uint256 x, uint256 y) external pure returns (uint256);
+    function sub(uint256 x, uint256 y) external pure returns (uint256);
 }
 
 interface ICaliberHelper {

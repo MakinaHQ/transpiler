@@ -9,3 +9,12 @@ struct MerklClaimData {
     uint256[] amounts;
     bytes32[][] proofs;
 }
+
+struct SwapData {
+    uint16 swapperId;
+    bytes data;
+    address inputToken;
+    address outputToken;
+    uint256 inputAmount;
+    uint256 minOutputAmount;
+}
