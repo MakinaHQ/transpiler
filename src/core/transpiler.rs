@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use alloy::primitives::Address;
 
-use crate::types::InstructionType;
 use crate::{
     core::{
         ir,
@@ -56,6 +55,8 @@ fn bind_position(
     Ok(ir::Position {
         id: position.id,
         group_id: position.group_id,
+        description: position.description.clone(),
+        position_tokens: position.position_tokens.clone(),
         instructions,
         location: position.location.clone(),
     })
@@ -72,7 +73,7 @@ fn bind(
     inst: &Instruction,
     position: &Position,
 ) -> miette::Result<ir::Instruction> {
-    bind_action(blueprint, inst, position).wrap_err_with(|| {
+    bind_action(blueprint, inst).wrap_err_with(|| {
         format!(
             "could not bind instruction \"{}\" (label \"{}\") of position {} with blueprint {}",
             inst.definition.name,
@@ -83,11 +84,7 @@ fn bind(
     })
 }
 
-fn bind_action(
-    blueprint: &Blueprint,
-    inst: &Instruction,
-    position: &Position,
-) -> miette::Result<ir::Instruction> {
+fn bind_action(blueprint: &Blueprint, inst: &Instruction) -> miette::Result<ir::Instruction> {
     let action = blueprint
         .actions
         .get(&inst.definition.name)
@@ -148,17 +145,9 @@ fn bind_action(
         protocol: blueprint.protocol.clone(),
         name: name.clone(),
         label: inst.definition.label.clone(),
-        position_id: position.id,
-        group_id: position.group_id,
         is_debt: inst.is_debt,
         instruction_type: inst.instruction_type,
         affected_tokens: inst.affected_tokens.clone(),
-        position_tokens: if inst.instruction_type == InstructionType::Accounting {
-            position.position_tokens.clone()
-        } else {
-            Vec::new()
-        },
-        description: position.description.clone(),
         action: ir::Action {
             calls,
             outputs,
@@ -665,13 +654,14 @@ mod test {
             instructions: vec![inst],
             location: None,
         };
-        let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
-        assert_eq!(bound.description, None);
-        assert!(bound.position_tokens.is_empty());
+        let bound_position = bind_position(&position, &mut Default::default()).unwrap();
+        let bound = &bound_position.instructions[0];
         assert_eq!(bound.protocol, "aavev3");
         assert_eq!(bound.name, "deposit");
         assert_eq!(bound.label, "weth");
-        let m = codegen(&bound).unwrap();
+        let m = codegen(&bound_position, bound).unwrap();
+        assert_eq!(m.description, None);
+        assert!(m.position_tokens.is_empty());
 
         assert_eq!(m.position_id, id);
         assert_eq!(m.affected_tokens, affected_tokens);
@@ -727,9 +717,9 @@ mod test {
         let hash = m.hash();
         let root = Rootfile::from(vec![NamedMakinaInstruction {
             inner: m.clone(),
-            instruction_name: bound.name,
-            token_name: bound.label,
-            protocol_name: bound.protocol,
+            instruction_name: bound.name.clone(),
+            token_name: bound.label.clone(),
+            protocol_name: bound.protocol.clone(),
         }])
         .root();
         let mut without_input_type = m;
@@ -779,8 +769,8 @@ mod test {
             }],
             location: None,
         };
-        let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
-        let m = codegen(&bound).unwrap();
+        let bound = bind_position(&position, &mut Default::default()).unwrap();
+        let m = codegen(&bound, &bound.instructions[0]).unwrap();
 
         // flags 0x03 (CALL_WITH_VALUE); the first index is the state slot holding the value
         //    sel      f  value end  pad     o  target
@@ -851,8 +841,6 @@ mod test {
             location: None,
         };
         let bound = bind_instruction(&position, &position.instructions[0]).unwrap();
-        assert_eq!(bound.description.as_deref(), Some("position description"));
-        assert_eq!(bound.position_tokens, position.position_tokens);
         assert_eq!(bound.protocol, "aavev3");
         assert_eq!(bound.name, "balance");
         assert_eq!(bound.label, "weth");
@@ -864,6 +852,7 @@ mod test {
         assert_eq!(instruction.instruction_name, "balance");
         let m = &instruction.inner;
         assert_eq!(m.description.as_deref(), Some("position description"));
+        assert_eq!(m.position_tokens, position.position_tokens);
 
         assert_eq!(m.position_id, id);
         assert!(!m.is_debt);
