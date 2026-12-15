@@ -77,3 +77,48 @@ abstract contract MorphoVaultV2 is MorphoVault {
         VAULT.redeem(LENS.maxRedeem(address(VAULT), CALIBER), CALIBER, CALIBER);
     }
 }
+
+/// makina-test-integrations' morpho-vault.yaml: no withdraw, and its blueprint marks the
+/// redeemed share of the balance as a relative input.
+/// @custom:protocol morpho
+abstract contract MorphoVaultRelative is MakinaPosition {
+    IERC20 internal immutable ASSET;
+    IERC4626 internal immutable VAULT;
+
+    constructor(IERC20 asset, IERC4626 vault) {
+        ASSET = asset;
+        VAULT = vault;
+    }
+
+    /// @custom:management
+    /// @custom:affected ASSET
+    /// @param amount_to_deposit Amount of asset to deposit into the vault
+    /// @custom:slot amount_to_deposit amount(ASSET)
+    function depositVault(uint256 amount_to_deposit) external {
+        ASSET.approve(address(VAULT), amount_to_deposit);
+        VAULT.deposit(amount_to_deposit, CALIBER);
+    }
+
+    /// @custom:accounting
+    /// @custom:affected ASSET
+    function accountVault() external view returns (uint256, uint256) {
+        return (VAULT.previewRedeem(VAULT.balanceOf(CALIBER)), type(uint256).max);
+    }
+
+    /// @custom:management
+    /// @custom:affected ASSET
+    /// @param shares_to_redeem The number of shares to redeem from the vault
+    /// @custom:slot shares_to_redeem amount(VAULT)
+    function redeemVault(uint256 shares_to_redeem) external {
+        VAULT.redeem(shares_to_redeem, CALIBER, CALIBER);
+    }
+
+    /// @custom:management
+    /// @custom:affected ASSET
+    /// @param bps_to_redeem The percentage of shares to redeem, in basis points (bps), 10000 bps = 100%
+    /// @custom:slot bps_to_redeem relative
+    function redeemVaultRelative(uint256 bps_to_redeem) external {
+        uint256 shares = MATH.mulDiv(VAULT.balanceOf(CALIBER), bps_to_redeem, 10000);
+        VAULT.redeem(shares, CALIBER, CALIBER);
+    }
+}

@@ -1,0 +1,28 @@
+# From MakinaHQ/makina-test-integrations ff82722 machines/tstUSDCv13J/mainnet/caliber.yaml
+config:
+  caliber_address:
+    type: "address"
+    value: "0x1d7c0BeaBBAF4fD3dC7821E1160600E9BC6f7BBd"
+  unsigned_math_helper_address:
+    type: "address"
+    value: "0x836C9007DbD73fcFC473190304C72b7E39BaBb91"
+  aave_core_address:
+    type: "address"
+    value: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
+  morpho_address:
+    type: "address"
+    value: "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb"
+  caliber_helper_address:
+    type: "address"
+    value: "0x6E2ED2f457c41F38556Ab0c2b1185cc9e6563d8D"
+
+
+positions:
+  - id: "77590748279218246310796884579338401703"
+    group_id: "0"
+    description: "Morpho Vault Smokehouse USDC"
+    instructions: !include "./instructions/morpho-vault.yaml"
+    vars:
+      label: "Smokehouse USDC"
+      asset_address: 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48
+      vault_address: "0xBEeFFF209270748ddd194831b3fa287a5386f5bC"
