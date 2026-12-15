@@ -1,0 +1,36 @@
+# From makina-integrations e048b0b machines/chronograph-x/mainnet/caliber.yaml
+config:
+  safe_address:
+    type: "address"
+    value: "0x9f0f855A7370cc30e24924258214681A782A34aC"
+  makina_lite_module:
+    type: "address"
+    value: "0x785db5f3F3Ad18D6291689907D319954AF79A03E"
+  morpho_address:
+    type: "address"
+    value: "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb"
+  # CaliberHelper — a stateless pure weiroll utility (extractElementFromStaticTuple), used by
+  # blueprints/morpho to index the tuple returned by idToMarketParams. Nothing about it is
+  # Caliber-specific and it is callable by any address, including this Safe (verified on-chain);
+  # the name is just the contract's. Fund-wide helper, so it belongs in config per CLAUDE.md.
+  caliber_helper_address:
+    type: "address"
+    value: "0x6E2ED2f457c41F38556Ab0c2b1185cc9e6563d8D"
+  unsigned_math_helper_address:
+    type: "address"
+    value: "0x836C9007DbD73fcFC473190304C72b7E39BaBb91"
+  # Morpho VaultV2 liquidity lens — a VaultV2's native maxRedeem() returns 0, so the emergency
+  # exit sizes its redeem from this lens, which walks the vault's allocations. Verified live
+  # against both steakEURCV and steakUSDC.
+  morpho_v2_liquidity_lens_address:
+    type: "address"
+    value: "0x5171Bc00DA5Fc7Ae1eDe189d88B980cAEfb6c690"
+
+
+positions:
+  - id: "91652799183800396784430730836352480486" # pool_db.meta: 44f3afe2152fa5aa0db6a0159858b4e6
+    group_id: "0"
+    description: "Paxos Labs PAXGy mint/redeem"
+    instructions: !include "./instructions/paxos-paxgy.yaml"
+
+  # Aave Horizon RLUSD supply (permissionless stablecoin lender side).

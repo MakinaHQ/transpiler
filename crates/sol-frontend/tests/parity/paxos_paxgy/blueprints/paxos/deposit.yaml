@@ -1,0 +1,74 @@
+# makina-x Paxos Labs BoringVault mint (e.g. PAXG -> PAXGy).
+# Management-only: no ACCOUNTING action (makina-x positions are not NAV-accounted on-chain).
+#
+# Mints go through the vault's DistributorCodeDepositor, which pulls the asset from the
+# caller and calls Teller.deposit. The depositor is the approval target, not the vault.
+# deposit() is gated by the vault's RolesAuthority: the caller must hold the allowlist role.
+#
+# distributorCode and the Predicate attestation are left empty. This only works while
+# kytEnabled(asset) is false on the depositor; with KYT on, deposits need a signed attestation.
+protocol: "paxos"
+
+inputs:
+  depositor_address:
+    type: "address"
+  asset_address:
+    type: "address"
+  on_behalf_of:
+    type: "address"
+
+actions:
+  mint:
+    calls:
+      - description: "Approve the DistributorCodeDepositor to pull the asset"
+        target: ${inputs.asset_address}
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: ${inputs.depositor_address}
+          - type: "uint256"
+            value: ${input_slots.amount_to_deposit}
+
+      - description: "Mint vault shares to on_behalf_of (empty distributor code and attestation)"
+        target: ${inputs.depositor_address}
+        selector: "deposit(address,uint256,uint256,address,bytes,(string,uint256,address,bytes))"
+        parameters:
+          - type: "address"
+            value: ${inputs.asset_address}
+          - type: "uint256"
+            value: ${input_slots.amount_to_deposit}
+          - type: "uint256"
+            value: ${input_slots.min_shares_out}
+          - type: "address"
+            value: ${inputs.on_behalf_of}
+          - type: "bytes"
+            value: "0x"
+          - type: "(string,uint256,address,bytes)"
+            value:
+              - type: "string"
+                value: "" # uuid
+              - type: "uint256"
+                value: "0" # expiration
+              - type: "address"
+                value: "0x0000000000000000000000000000000000000000" # attester
+              - type: "bytes"
+                value: "0x" # signature
+        return:
+          type: "uint256"
+          name: "shares_minted"
+
+      - description: "Reset the depositor allowance to zero"
+        target: ${inputs.asset_address}
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: ${inputs.depositor_address}
+          - type: "uint256"
+            value: "0"
+    input_slots:
+      amount_to_deposit:
+        type: "uint256"
+        description: "Amount of the underlying asset to deposit"
+      min_shares_out:
+        type: "uint256"
+        description: "Minimum vault shares to receive after depositor fees"

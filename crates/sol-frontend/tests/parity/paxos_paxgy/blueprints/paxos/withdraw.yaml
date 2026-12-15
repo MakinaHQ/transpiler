@@ -1,0 +1,70 @@
+# makina-x Paxos Labs BoringVault redeem request (e.g. PAXGy -> PAXG).
+# Management-only: no ACCOUNTING action (makina-x positions are not NAV-accounted on-chain).
+#
+# Redemptions are asynchronous. submitOrder moves the shares into the WithdrawQueue and mints
+# an ERC-721 receipt to the receiver. Paxos processes the queue FIFO (processOrders) and sends
+# the want asset to the receipt owner, net of the queue fee. Users cannot cancel orders.
+# submitOrder() is gated by the vault's RolesAuthority: the caller must hold the allowlist role.
+protocol: "paxos"
+
+inputs:
+  withdraw_queue_address:
+    type: "address"
+  vault_address:
+    type: "address"
+  want_asset_address:
+    type: "address"
+  on_behalf_of:
+    type: "address"
+
+actions:
+  request_redeem:
+    calls:
+      - description: "Approve the WithdrawQueue to pull the vault shares"
+        target: ${inputs.vault_address}
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: ${inputs.withdraw_queue_address}
+          - type: "uint256"
+            value: ${input_slots.shares_to_redeem}
+
+      - description: "Queue a redeem order; on_behalf_of is depositor, receiver and refund receiver"
+        target: ${inputs.withdraw_queue_address}
+        selector: "submitOrder((uint256,address,address,address,address,(uint8,uint8,bytes32,bytes32,bool,uint256,bytes)))"
+        parameters:
+          - type: "(uint256,address,address,address,address,(uint8,uint8,bytes32,bytes32,bool,uint256,bytes))"
+            value:
+              - type: "uint256"
+                value: ${input_slots.shares_to_redeem} # amountOffer
+              - type: "address"
+                value: ${inputs.want_asset_address} # wantAsset
+              - type: "address"
+                value: ${inputs.on_behalf_of} # intendedDepositor (must equal msg.sender)
+              - type: "address"
+                value: ${inputs.on_behalf_of} # receiver (gets the receipt NFT, then the asset)
+              - type: "address"
+                value: ${inputs.on_behalf_of} # refundReceiver
+              - type: "(uint8,uint8,bytes32,bytes32,bool,uint256,bytes)"
+                value:
+                  - type: "uint8"
+                    value: "0" # approvalMethod = EIP20_APPROVE
+                  - type: "uint8"
+                    value: "0" # approvalV
+                  - type: "bytes32"
+                    value: "0x0000000000000000000000000000000000000000000000000000000000000000" # approvalR
+                  - type: "bytes32"
+                    value: "0x0000000000000000000000000000000000000000000000000000000000000000" # approvalS
+                  - type: "bool"
+                    value: "false" # submitWithSignature
+                  - type: "uint256"
+                    value: "0" # deadline
+                  - type: "bytes"
+                    value: "0x" # eip2612Signature
+        return:
+          type: "uint256"
+          name: "order_index"
+    input_slots:
+      shares_to_redeem:
+        type: "uint256"
+        description: "Vault shares to queue for redemption (at least the queue minimumOrderSize)"
