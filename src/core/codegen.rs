@@ -338,12 +338,10 @@ fn is_type_dynamic(ty: &DynSolType) -> bool {
 }
 
 fn resolve_call_metadata(call: &ir::Call) -> (DynSolType, CommandFlags) {
-    // Quirk kept for root parity: a call with no declared return is planned as returning
-    // `bool`.
     let mut return_type = call
         .returns
         .clone()
-        .unwrap_or_else(|| DynSolType::Tuple(vec![DynSolType::Bool]));
+        .unwrap_or_else(|| DynSolType::Tuple(vec![]));
 
     // we always want the return type to be a tuple
     if !matches!(return_type, DynSolType::Tuple(_)) {

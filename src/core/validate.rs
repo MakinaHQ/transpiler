@@ -44,19 +44,22 @@ pub fn validate_program(program: &ir::Program) -> miette::Result<()> {
             ));
         }
 
-        // An unconsumed return type changes nothing the instruction computes, so the IR
-        // leaves it out and every frontend produces the same IR for the same calls.
+        // A call declares its return type exactly when its result is consumed, so every
+        // frontend produces the same IR for the same calls.
         for inst in &position.instructions {
             let action = &inst.action;
-            if let Some(call) = (0..action.calls.len())
-                .find(|&c| action.calls[c].returns.is_some() && !action.consumes_return(c))
-            {
+            for (c, call) in action.calls.iter().enumerate() {
+                let problem = match (call.returns.is_some(), action.consumes_return(c)) {
+                    (true, false) => "declares a return that no operand or output consumes",
+                    (false, true) => "has a consumed return but declares no return type",
+                    _ => continue,
+                };
                 return Err(position_error(
                     index,
                     position,
                     format!(
-                        "call {call} of instruction (protocol \"{}\", action \"{}\", label \"{}\") \
-                         declares a return that no operand or output consumes",
+                        "call {c} of instruction (protocol \"{}\", action \"{}\", label \"{}\") \
+                         {problem}",
                         inst.protocol, inst.name, inst.label
                     ),
                 ));
@@ -203,7 +206,7 @@ mod test {
     }
 
     #[test]
-    fn rejects_unconsumed_returns() {
+    fn requires_returns_exactly_when_consumed() {
         let root = parse("caliber_with_token_list_vars.yaml");
         let mut program = bind_program(&root.positions, &root.tokens).unwrap();
         let account = &mut program.positions[0].instructions[1];
@@ -219,6 +222,14 @@ mod test {
         let account = &mut program.positions[0].instructions[1].action;
         account.calls[0].returns = None;
         assert_eq!(lower_program(&program).unwrap().all_instructions().len(), 4);
+
+        let account = &mut program.positions[0].instructions[1].action;
+        account.outputs[0] = ir::Output::Return(0);
+        let lowered = lower_program(&program).map(|rootfile| rootfile.all_instructions().len());
+        assert!(located_error(lowered).contains(
+            "call 0 of instruction (protocol \"aavev3\", action \"account\", label \"dusd\") \
+             has a consumed return but declares no return type"
+        ));
     }
 
     #[test]
