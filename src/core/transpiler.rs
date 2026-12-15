@@ -361,10 +361,10 @@ mod test {
     fn create_rootfile_instructions(
         position: &Position,
     ) -> miette::Result<Vec<NamedMakinaInstruction>> {
-        lower_program(
-            &bind_program(std::slice::from_ref(position), &BTreeMap::new())?,
-            true,
-        )
+        lower_program(&bind_program(
+            std::slice::from_ref(position),
+            &BTreeMap::new(),
+        )?)
         .map(|rootfile| rootfile.all_instructions())
     }
 
@@ -437,7 +437,7 @@ mod test {
             ]
         );
 
-        let rootfile = lower_program(&program, false).unwrap();
+        let rootfile = lower_program(&program).unwrap();
         let keys: Vec<_> = rootfile
             .all_instructions()
             .into_iter()

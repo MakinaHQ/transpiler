@@ -56,8 +56,8 @@ fn read_rootfile(path: &Path) -> miette::Result<Rootfile> {
 
 /// Runs the frontend on the CLI's input files, then lowers the program to a rootfile.
 fn compile(cli: &cli::Cli) -> miette::Result<(Frontend, Rootfile)> {
-    let frontend = program_from_yaml(&cli.input_file, cli.token_list.as_deref(), cli.lite)?;
-    let rootfile = lower_program(&frontend.program, cli.lite)?;
+    let frontend = program_from_yaml(&cli.input_file, cli.token_list.as_deref())?;
+    let rootfile = lower_program(&frontend.program)?;
     Ok((frontend, rootfile))
 }
 

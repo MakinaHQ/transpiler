@@ -22,9 +22,9 @@ use crate::{
 /// The rootfile bitmap has one bit per state slot.
 const BITMAP_SLOTS: usize = 128;
 
-/// Validates the program, then lowers it. `lite` applies the Makina Lite accounting rule.
-pub fn lower_program(program: &ir::Program, lite: bool) -> miette::Result<Rootfile> {
-    validate_program(program, lite)?;
+/// Validates the program, then lowers it.
+pub fn lower_program(program: &ir::Program) -> miette::Result<Rootfile> {
+    validate_program(program)?;
     let instructions = program
         .positions
         .iter()
