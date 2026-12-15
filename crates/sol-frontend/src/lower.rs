@@ -53,7 +53,10 @@ pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
         if c.lower_asts()? == ControlFlow::Break(()) {
             return Ok(false);
         }
-        Ok(c.analysis()? == ControlFlow::Continue(()))
+        let analysed = c.analysis()? == ControlFlow::Continue(());
+        // Some errors, such as a bad address checksum, do not stop analysis.
+        c.sess().dcx.has_errors()?;
+        Ok(analysed)
     });
     if !matches!(analysed, Ok(true)) {
         return Err(miette!(
