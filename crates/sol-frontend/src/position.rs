@@ -31,6 +31,8 @@ const FUNCTION_TAGS: &[&str] = &[
     "affected",
     "slot",
     "protocol",
+    "label",
+    "action",
 ];
 
 pub(crate) fn read_lock(path: &Path) -> R<BTreeMap<String, String>> {
@@ -423,8 +425,10 @@ impl<'g> Lowerer<'g> {
         self.env = saved;
 
         let contract_name = gcx.hir.contract(self.contract).name;
+        // A function's own `@custom:label` overrides its position's, as an instruction's does.
         let label = self
-            .tag(self.contract, "label")
+            .tag(fid, "label")
+            .or_else(|| self.tag(self.contract, "label"))
             .map(|t| t.content)
             .ok_or_else(|| {
                 self.error(
@@ -449,7 +453,11 @@ impl<'g> Lowerer<'g> {
             })?;
         Ok(ir::Instruction {
             protocol,
-            name: snake_case(&fname),
+            // `@custom:action` names the blueprint action when one position uses it several
+            // times, which Solidity cannot name alike.
+            name: self
+                .tag(fid, "action")
+                .map_or_else(|| snake_case(&fname), |t| t.content),
             label,
             position_id,
             group_id,
