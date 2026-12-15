@@ -239,7 +239,7 @@ impl<'g> Lowerer<'g> {
                     None,
                 )
             })?;
-            let v = self.const_value(c, span)?;
+            let v = self.const_value(c, Some(self.gcx.type_of_item(id.into())), span)?;
             // A constant of the position contract itself plays the role of an instruction
             // input; other constants are blueprint scalars.
             return Ok(Val::Lit(if var.contract == Some(self.contract) {
@@ -263,17 +263,24 @@ impl<'g> Lowerer<'g> {
         ))
     }
 
-    fn const_value(&self, c: &ConstValue, span: Span) -> R<DynSolValue> {
+    /// `ty` is the Solidity type of the expression or constant as written: an integer keeps
+    /// its width, such as `uint160(0)` or `type(uint128).max`, and an untyped number such as
+    /// `0` lowers as `uint256`, the width YAML blueprints mostly declare.
+    fn const_value(&self, c: &ConstValue, ty: Option<Ty<'g>>, span: Span) -> R<DynSolValue> {
         Ok(match c {
-            // Weiroll state holds 32-byte words, so integer constants lower as `uint256`
-            // whatever the parameter width (the YAML frontend writes `uint256` too).
-            ConstValue::Int(i) if !i.is_negative() => DynSolValue::Uint(i.as_u256().unwrap(), 256),
+            ConstValue::Int(i) if !i.is_negative() => {
+                let bits = match ty.map(|t| t.peel_refs().kind) {
+                    Some(TyKind::Elementary(ElementaryType::UInt(s))) => s.bits().into(),
+                    _ => 256,
+                };
+                DynSolValue::Uint(i.as_u256().unwrap(), bits)
+            }
             ConstValue::Bool(b) => DynSolValue::Bool(*b),
             ConstValue::FixedBytes(b) => {
                 DynSolValue::FixedBytes(B256::right_padding_from(b.as_slice()), b.size().into())
             }
             ConstValue::Address(a) | ConstValue::Contract(_, a) => DynSolValue::Address(*a),
-            ConstValue::Udvt(_, inner) => self.const_value(inner, span)?,
+            ConstValue::Udvt(_, inner) => self.const_value(inner, None, span)?,
             ConstValue::Bytes(s, solar::sema::eval::BytesKind::String) => {
                 DynSolValue::String(String::from_utf8_lossy(s.as_byte_str()).into_owned())
             }
@@ -327,7 +334,10 @@ impl<'g> Lowerer<'g> {
             _ => {}
         }
         if let Ok(c) = self.gcx.const_eval().eval_expr(e) {
-            return Ok(Val::Lit(ir::Literal::Scalar(self.const_value(c, e.span)?)));
+            let ty = self.gcx.type_of_expr(e.id);
+            return Ok(Val::Lit(ir::Literal::Scalar(
+                self.const_value(c, ty, e.span)?,
+            )));
         }
         let (what, help) = match &e.kind {
             ExprKind::Binary(..) | ExprKind::Unary(..) => (
@@ -457,17 +467,11 @@ impl<'g> Lowerer<'g> {
         if (addressish(from) && addressish(to)) || (word(from) && word(to)) {
             return self.expr(&args[0]);
         }
-        // Narrowing a known integer that fits, such as `uint16(REFERRAL)`, keeps the same word,
-        // so the literal (and the width it was declared with) is kept.
-        if let Some(TyKind::Elementary(ElementaryType::UInt(size))) = to.map(|t| t.kind)
-            && let Ok(Val::Lit(l)) = self.expr(&args[0])
-            && let DynSolValue::Uint(v, _) = literal_value(&l)
-            && v.bit_len() <= size.bits() as usize
-        {
-            return Ok(Val::Lit(l));
-        }
         if let Ok(c) = self.gcx.const_eval().eval_expr(e) {
-            return Ok(Val::Lit(ir::Literal::Scalar(self.const_value(c, e.span)?)));
+            let ty = self.gcx.type_of_expr(e.id);
+            return Ok(Val::Lit(ir::Literal::Scalar(
+                self.const_value(c, ty, e.span)?,
+            )));
         }
         Err(self.reject(
             e.span,
@@ -934,11 +938,11 @@ pub(crate) fn literal_value(l: &ir::Literal) -> &DynSolValue {
     }
 }
 
-/// The type a struct-field extraction returns: the field as one 32-byte word.
+/// The type a struct-field extraction returns: the field's own type, which fits one word.
 fn word_type(ty: DynSolType) -> Option<DynSolType> {
     Some(match ty {
         DynSolType::Address => DynSolType::Address,
-        DynSolType::Uint(_) => DynSolType::Uint(256),
+        DynSolType::Uint(n) => DynSolType::Uint(n),
         DynSolType::Bool => DynSolType::Bool,
         DynSolType::FixedBytes(32) => DynSolType::FixedBytes(32),
         _ => return None,

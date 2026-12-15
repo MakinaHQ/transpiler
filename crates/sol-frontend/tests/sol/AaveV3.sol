@@ -7,7 +7,9 @@ import {MakinaPosition} from "./MakinaPosition.sol";
 interface IPool {
     function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode) external;
     function withdraw(address asset, uint256 amount, address to) external returns (uint256);
-    function borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)
+    /// Blueprints pass the referral code as a `uint256` word.
+    /// @custom:selector borrow(address,uint256,uint256,uint16,address)
+    function borrow(address asset, uint256 amount, uint256 interestRateMode, uint256 referralCode, address onBehalfOf)
         external;
     function repay(address asset, uint256 amount, uint256 interestRateMode, address onBehalfOf)
         external
@@ -74,7 +76,7 @@ abstract contract AaveV3Borrow is AaveV3Market {
     /// @param amount_to_borrow The amount of tokens to borrow
     /// @custom:slot amount_to_borrow amount(ASSET)
     function borrowAsset(uint256 amount_to_borrow) external {
-        POOL.borrow(address(ASSET), amount_to_borrow, RATE_MODE, uint16(REFERRAL), CALIBER);
+        POOL.borrow(address(ASSET), amount_to_borrow, RATE_MODE, REFERRAL, CALIBER);
     }
 
     /// @custom:management

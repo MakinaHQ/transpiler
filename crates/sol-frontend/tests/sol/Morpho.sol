@@ -40,7 +40,9 @@ abstract contract MorphoCollateral is MorphoMarket {
     /// @custom:accounting
     /// @custom:affected TOKEN
     function accountCollateral() external view returns (uint256, uint256) {
-        return (MORPHO.position(MARKET, CALIBER).collateral, type(uint256).max);
+        // The blueprint reads the `uint128` field as a `uint256` word.
+        Position memory p = MORPHO.position(MARKET, CALIBER);
+        return (CALIBER_HELPER.extractElementFromStaticTuple(abi.encode(p), 2), type(uint256).max);
     }
 }
 
@@ -68,7 +70,8 @@ abstract contract MorphoDebt is MorphoMarket {
     /// @custom:accounting
     /// @custom:affected TOKEN
     function accountDebt() external view returns (uint256, uint256) {
-        uint256 shares = MORPHO.position(MARKET, CALIBER).borrowShares;
+        Position memory p = MORPHO.position(MARKET, CALIBER);
+        uint256 shares = CALIBER_HELPER.extractElementFromStaticTuple(abi.encode(p), 1);
         Market memory m = MORPHO.market(MARKET);
         // Explicit extraction keeps the blueprint's order: total borrow shares (field 3) before
         // total borrow assets (field 2). Reading `m.totalBorrowAssets` would extract in field order.

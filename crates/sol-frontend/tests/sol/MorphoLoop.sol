@@ -134,11 +134,13 @@ abstract contract MorphoLoopSwap is MakinaPosition {
     /// @param swap_data Swap data for collateral token -> loan token conversion. inputAmount should match the full collateral.
     function closeLoop(SwapData calldata swap_data) external {
         Position memory p = MORPHO.position(MARKET, CALIBER);
+        uint256 borrowShares = CALIBER_HELPER.extractElementFromStaticTuple(abi.encode(p), 1);
+        uint256 collateral = CALIBER_HELPER.extractElementFromStaticTuple(abi.encode(p), 2);
         LOAN.approve(address(MORPHO), type(uint256).max);
         MarketParams memory params = MORPHO.idToMarketParams(MARKET);
-        MORPHO.repay(params, 0, p.borrowShares, CALIBER, "");
+        MORPHO.repay(params, 0, borrowShares, CALIBER, "");
         LOAN.approve(address(MORPHO), 0);
-        MORPHO.withdrawCollateral(params, p.collateral, CALIBER, CALIBER);
+        MORPHO.withdrawCollateral(params, collateral, CALIBER, CALIBER);
         COLLATERAL.approve(address(SWAP_MODULE), swap_data.inputAmount);
         SWAP_MODULE.swap(
             ISwapModule.SwapOrder(
