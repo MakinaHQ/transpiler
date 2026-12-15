@@ -1,8 +1,6 @@
-pub mod check;
 pub mod cli;
 pub mod core;
 pub mod errors;
-pub mod etherscan;
 pub mod merkletree;
 pub mod meta_sol_types;
 pub mod token_list;
@@ -15,24 +13,15 @@ use std::path::{Path, PathBuf};
 use eyre::eyre;
 use miette::miette;
 
-use crate::check::Check;
 use crate::cli::Command;
 use crate::errors::Result;
 use crate::types::Rootfile;
 
-pub async fn run(cli: &cli::Cli) -> miette::Result<()> {
+pub fn run(cli: &cli::Cli) -> miette::Result<()> {
     match cli.command() {
         Command::Transpile => {
             let rootfile = compile(cli)?.1;
             write_rootfile(&rootfile, &cli.output_file).map_err(|err| miette!("{}", err))
-        }
-        Command::Check { github_errors } => {
-            let root = compile(cli)?.0.root;
-            let check = Check::new(cli.input_file.clone(), root, github_errors);
-            check
-                .all_addresses_verified()
-                .await
-                .map_err(|err| miette!("{}", err))
         }
         Command::Root { rootfile } => {
             let rootfile = if let Some(path) = rootfile {

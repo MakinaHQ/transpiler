@@ -8,14 +8,6 @@ use clap::Parser;
 pub enum Command {
     /// Transpile input file into a makina rootfile
     Transpile,
-    /// Check the input file for usage of unverified contracts
-    Check {
-        /// Render errors as github workflow commands.
-        /// Currently only implemented for checks.
-        #[arg(long)]
-        #[clap(default_value_t = false)]
-        github_errors: bool,
-    },
     /// Compute and print the root of an input file
     Root {
         /// Path to an existing TOML rootfile.

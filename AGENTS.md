@@ -29,9 +29,6 @@ cargo run -p transpiler -- -o rootfile.toml transpile -i input.yaml
 # With token list
 cargo run -p transpiler -- -o rootfile.toml -t token_list.json transpile -i input.yaml
 
-# Basic check of addresses in resulting root file (requires ETHERSCAN_API_KEY)
-cargo run -p transpiler -- check -i input.yaml
-
 # Calculate merkle root (the actual hash)
 cargo run -p transpiler -- -t token_list.json root -i input.yaml
 ```
@@ -64,13 +61,12 @@ The transpiler has a three-stage pipeline:
 
 ### Key Modules
 
-- `src/cli.rs` - CLI with three subcommands: `transpile`, `check`, `root`
+- `src/cli.rs` - CLI with two subcommands: `transpile`, `root`
 - `src/core/frontend.rs` - `program_from_yaml`: parses a caliber file, loads each blueprint once and returns a bound, validated `ir::Program` for `codegen::lower_program`
 - `src/core/parser/positions/parser.rs` - Main YAML parser for position definitions
 - `src/core/parser/blueprint/parser.rs` - Blueprint template resolution
 - `src/core/parser/sol_types.rs` - Solidity type parsing via alloy's DynSolType
 - `src/types.rs` - Core types: MakinaInstruction, Rootfile, InputSlotType, InstructionType
-- `src/check.rs` - Contract address verification via Etherscan API
 - `src/token_list.rs` - Token metadata management
 
 ## DSL Structure

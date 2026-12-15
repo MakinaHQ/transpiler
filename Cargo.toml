@@ -17,9 +17,6 @@ default-members = [".", "crates/weiroll"]
 alloy = { version = "2.2.0", features = ["full", "eip712"] }
 alloy-chains = { version = "0.2.36", features = ["serde"] }
 
-# tokio
-tokio = { version = "1.44.2", features = ["full"] }
-
 # clap
 clap = { version = "4.5.37", features = ["derive"] }
 
@@ -35,21 +32,14 @@ serde = { version = "1.0.219", features = ["derive"] }
 serde_repr = "0.1.20"
 serde_json = "1.0.145"
 
-# http client
-reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls"] }
-
 # toml
 toml = "0.8.20"
 toml_edit = { version = "0.22.27", features = ["serde", "display"] }
-
-# rate limiting
-governor = "0.10.1"
 
 # tracing and errors
 thiserror = "2"
 miette = { version = "7.1.0", features = ["fancy"] }
 eyre = "0.6.12"
-color-eyre = "0.6"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "json"] }
 
@@ -60,7 +50,6 @@ weiroll = { path = "crates/weiroll" }
 itertools = "0.14.0"
 regex = "1.11.1"
 indexmap = "2.11.0"
-dotenv = "0.15.0"
 
 # The profile that 'dist' will build with
 [profile.dist]
