@@ -27,4 +27,4 @@ jobs:
         run: cargo test --locked
 
       - name: Clippy
-        run: cargo clippy --all-targets --all-features --locked --frozen
+        run: cargo clippy --all-targets --all-features --locked --frozen -- -D warnings

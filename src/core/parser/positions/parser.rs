@@ -314,9 +314,7 @@ impl PositionParser {
                     template.is_used = true;
                     map.insert(template_key, template.clone());
                 } else {
-                    return Err(
-                        self.error(value.span, "unknown template variable in position var")
-                    )?;
+                    Err(self.error(value.span, "unknown template variable in position var"))?;
                 }
             } else {
                 // Raw value: store as PositionVar with type inferred at usage
@@ -406,7 +404,7 @@ impl PositionParser {
             let parsed = self.parse_template(token, templates, true)?;
 
             if parsed.as_type() != Some(&DynSolType::Address) {
-                return Err(self.error(
+                Err(self.error(
                     token.span,
                     "affected_token template must resolve to an Address",
                 ))?;
@@ -487,7 +485,7 @@ impl PositionParser {
         if self.is_template(label) {
             let template = self.parse_template_str(label)?;
             if !["config", "token_list", "position"].contains(&*template.source) {
-                return Err(self.error(template.source, "unknown source"))?;
+                Err(self.error(template.source, "unknown source"))?;
             }
 
             let value = templates
@@ -531,7 +529,7 @@ impl PositionParser {
             .span;
 
         if parsed.as_type().map(|t| t.is_dynamic()).unwrap_or(false) {
-            return Err(self.error(type_span, "dynamic types not supported"))?;
+            Err(self.error(type_span, "dynamic types not supported"))?;
         }
 
         let value = match parsed.template.clone() {
@@ -724,7 +722,7 @@ impl PositionParser {
             .join(blueprint_path);
 
         if !path.is_file() {
-            return Err(self.error(span, "file does not exist"))?;
+            Err(self.error(span, "file does not exist"))?;
         }
 
         let canonicalized = canonicalize(&path).map_err(|err| self.error(span, err.to_string()))?;
@@ -773,7 +771,7 @@ impl PositionParser {
 
         let template = self.parse_template_str(value_field)?;
         if !["config", "token_list", "position"].contains(&*template.source) {
-            return Err(self.error(template.source, "unknown source"))?;
+            Err(self.error(template.source, "unknown source"))?;
         }
 
         let key: &str = value_field
@@ -809,7 +807,7 @@ impl PositionParser {
         }
 
         if value.as_type() != Some(&r#type.inner) {
-            return Err(self
+            Err(self
                 .error(value_field, "has unexpected type")
                 .with_second_location(r#type.span, "expected type"))?;
         }
