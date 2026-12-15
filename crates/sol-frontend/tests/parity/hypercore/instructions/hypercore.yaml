@@ -1,0 +1,155 @@
+# meccanico-prop (makina-x) — the Safe's own HyperCore account, USDC only.
+#
+# The Safe's own account management (blueprints-x/hyperliquid/README.md):
+#   1. deposit:     USDC.approve + CoreDepositWallet.depositFor(Safe, amount, 0)   HyperEVM -> perp
+#   2. withdraw:    CoreWriter send asset to the USDC system address               HyperCore spot -> Safe
+#   3. API wallet:  CoreWriter add API wallet, "<name> valid_until <ms>"          registers / revokes
+#   4. transfer:    CoreWriter USD class transfer, both directions                 perp <-> spot
+#   5. abstraction: CoreWriter set abstraction, one leaf per mode                  standard / unified / PM
+# Sub-accounts and staking have their own positions. Everything else (HIP-3 dexes, borrow/lend,
+# trading, creating sub-accounts) is done by the API wallet through the Hyperliquid API.
+#
+# Every address, direction and mode is committed in the leaf: the deposit can only credit the Safe,
+# the withdrawal can only bridge back to the Safe (HyperCore sends to the sender's own HyperEVM
+# address), transfers stay in the Safe's account, and the API wallet address is fixed. The operator
+# picks the amounts and the API wallet's name.
+#
+# Async and silent on failure: the EVM tx succeeds even if HyperCore rejects the action. affected_tokens
+# is [] on purpose: the USDC leaves (or reaches) HyperEVM asynchronously, so no on-chain balance delta
+# can be checked in the same transaction.
+#
+# Addresses:
+#   Safe              : 0x7e6ecf5D4bB7e7fb59155c8ddA9531bf8fADA77f (config.safe_address)
+#   API wallet        : 0x16a06c4B355505a4FefEA13598d2D8e50e8db1eD (also the module's operator)
+#   CalldataEncoder   : 0x6843d773eE6D6F173428EEa127b5a16E09cB041b (config.calldata_encoder_address)
+
+- name: deposit_usdc_to_safe_hypercore
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "USDC - deposit to the Safe's HyperCore perp"
+    path: "./blueprints/hyperliquid/deposit.yaml:deposit_usdc_for_perp"
+    inputs:
+      recipient:
+        type: "address"
+        value: "${config.safe_address}"
+
+- name: withdraw_usdc_from_safe_hypercore
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "USDC - withdraw from HyperCore spot to the Safe"
+    path: "./blueprints/hyperliquid/withdraw.yaml:withdraw_usdc_to_evm"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+- name: set_api_wallet_operator
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "API wallet - register 0x16a06c4B355505a4FefEA13598d2D8e50e8db1eD"
+    path: "./blueprints/hyperliquid/api-wallet.yaml:set_api_wallet"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      api_wallet_address:
+        type: "address"
+        value: "0x16a06c4B355505a4FefEA13598d2D8e50e8db1eD"
+
+# Routine removal only: revoke a compromised operator key from the Safe (blueprints-x README).
+- name: revoke_api_wallet
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "API wallet - revoke by name"
+    path: "./blueprints/hyperliquid/api-wallet.yaml:revoke_api_wallet"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+# Standard mode only: unified and portfolio-margin accounts have one USDC balance.
+- name: transfer_usdc_perp_to_spot
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "USDC - transfer from HyperCore perp to spot"
+    path: "./blueprints/hyperliquid/transfer.yaml:transfer_usdc_perp_to_spot"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+- name: transfer_usdc_spot_to_perp
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "USDC - transfer from HyperCore spot to perp"
+    path: "./blueprints/hyperliquid/transfer.yaml:transfer_usdc_spot_to_perp"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+- name: set_abstraction_standard
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "Account mode - standard (disabled)"
+    path: "./blueprints/hyperliquid/abstraction.yaml:set_abstraction"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      account:
+        type: "address"
+        value: "${config.safe_address}"
+      abstraction:
+        type: "uint8"
+        value: "1"
+
+- name: set_abstraction_unified
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "Account mode - unified account"
+    path: "./blueprints/hyperliquid/abstraction.yaml:set_abstraction"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      account:
+        type: "address"
+        value: "${config.safe_address}"
+      abstraction:
+        type: "uint8"
+        value: "2"
+
+- name: set_abstraction_portfolio_margin
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "Account mode - portfolio margin"
+    path: "./blueprints/hyperliquid/abstraction.yaml:set_abstraction"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      account:
+        type: "address"
+        value: "${config.safe_address}"
+      abstraction:
+        type: "uint8"
+        value: "3"

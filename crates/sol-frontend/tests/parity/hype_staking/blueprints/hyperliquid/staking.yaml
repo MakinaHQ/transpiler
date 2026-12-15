@@ -1,0 +1,135 @@
+protocol: "hyperliquid"
+
+# makina-x: stake the Safe's HYPE on HyperCore and delegate it (CoreWriter actions 4, 3 and 5).
+# Management-only: no ACCOUNTING action. Delegating and unstaking are signed by the account, not by
+# an API wallet, hence the blueprint.
+#
+#   stake_hype       spot HYPE -> staking balance   instant; earns nothing until delegated
+#   delegate_hype    staking balance -> validator    locked 1 day
+#   undelegate_hype  validator -> staking balance    instant, after the lockup
+#   unstake_hype     staking balance -> spot HYPE    7-day queue, at most 5 pending
+# Rewards are compounded into the delegation daily: there is nothing to claim.
+#
+# The operator picks the amount and, for (un)delegation, the validator. The HYPE never leaves the
+# Safe's account, and HyperCore has no automatic slashing. Amounts are HYPE wei on HyperCore,
+# 8 decimals. Async and silent on failure: read `delegatorSummary` back (info API).
+
+constants:
+  core_writer:
+    type: "address"
+    value: "0x3333333333333333333333333333333333333333"
+
+inputs:
+  calldata_encoder_address:
+    type: "address"
+
+actions:
+  stake_hype:
+    calls:
+      - description: "Encode the HYPE staking deposit (CoreWriter action 4)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlStakingDeposit_0804c51cab(uint64)" # 0x01000004
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the HYPE from spot to the staking balance via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "HYPE wei on HyperCore, 8 decimals (1 HYPE = 100000000, not 18 decimals). From spot HYPE to the staking balance"
+
+  delegate_hype:
+    calls:
+      - description: "Encode the HYPE delegation to the validator (CoreWriter action 3)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlTokenDelegate_c8066844dc(address,uint64,bool)" # 0x01000003
+        parameters:
+          - type: "address"
+            value: "${input_slots.validator}"
+          - type: "uint256"
+            value: "${input_slots.amount}"
+          - type: "bool"
+            value: "false" # isUndelegate
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Delegate the staked HYPE via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      validator:
+        type: "address"
+        description: "The `validator` address from the info API's validatorSummaries (not its signer). Pick an active, unjailed one"
+      amount:
+        type: "uint256"
+        description: "HYPE wei on HyperCore, 8 decimals (1 HYPE = 100000000, not 18 decimals). From the undelegated staking balance (stake first). Locked 1 day"
+
+  undelegate_hype:
+    calls:
+      - description: "Encode the HYPE undelegation from the validator (CoreWriter action 3)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlTokenDelegate_c8066844dc(address,uint64,bool)" # 0x01000003
+        parameters:
+          - type: "address"
+            value: "${input_slots.validator}"
+          - type: "uint256"
+            value: "${input_slots.amount}"
+          - type: "bool"
+            value: "true" # isUndelegate
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Undelegate the HYPE via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      validator:
+        type: "address"
+        description: "The `validator` address from the info API's validatorSummaries (not its signer). Pick an active, unjailed one"
+      amount:
+        type: "uint256"
+        description: "HYPE wei on HyperCore, 8 decimals (1 HYPE = 100000000, not 18 decimals). Back to the staking balance, at least 1 day after delegating; rewards included"
+
+  unstake_hype:
+    calls:
+      - description: "Encode the HYPE staking withdrawal (CoreWriter action 5)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlStakingWithdraw_a0022746c2(uint64)" # 0x01000005
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Queue the HYPE from the staking balance back to spot via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "HYPE wei on HyperCore, 8 decimals (1 HYPE = 100000000, not 18 decimals). Undelegated balance only. Reaches spot after 7 days; at most 5 pending"
