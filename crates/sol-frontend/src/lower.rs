@@ -121,8 +121,8 @@ pub(crate) enum Val {
     Encoded(usize),
     /// A struct built in place, `S(a, b, ...)`.
     Tuple(Vec<Val>),
-    /// A dynamic array built by a `@custom:array` function.
-    Array(Vec<Val>),
+    /// A dynamic array built by a `@custom:array` function, or (`true`) an inline fixed array.
+    Array(Vec<Val>, bool),
 }
 
 /// `(parameter index, meta-type field index)`.
@@ -136,7 +136,7 @@ pub(crate) enum Op {
     /// Word `.1` of call `.0`'s return, extracted through the caliber helper.
     Field(usize, usize),
     Tuple(Vec<Op>),
-    Array(Vec<Op>),
+    Array(Vec<Op>, bool),
 }
 
 pub(crate) struct PendingCall {
@@ -319,6 +319,10 @@ impl<'g> Lowerer<'g> {
             }
             ExprKind::Member(base, field) if struct_member => {
                 return self.field(e, base, *field);
+            }
+            ExprKind::Array(items) => {
+                let vals = items.iter().map(|i| self.expr(i)).collect::<R<_>>()?;
+                return Ok(Val::Array(vals, true));
             }
             _ => {}
         }
@@ -665,6 +669,7 @@ impl<'g> Lowerer<'g> {
         }
         Ok(Val::Array(
             args.iter().map(|a| self.expr(a)).collect::<R<_>>()?,
+            false,
         ))
     }
 
@@ -684,10 +689,11 @@ impl<'g> Lowerer<'g> {
                     .map(|v| self.operand(v, span))
                     .collect::<R<_>>()?,
             ),
-            Val::Array(vals) => Op::Array(
+            Val::Array(vals, fixed) => Op::Array(
                 vals.into_iter()
                     .map(|v| self.operand(v, span))
                     .collect::<R<_>>()?,
+                fixed,
             ),
             Val::Meta(_) => {
                 return Err(self.reject(
@@ -844,8 +850,12 @@ impl<'g> Lowerer<'g> {
                 Op::Tuple(ops) => {
                     ir::Operand::Tuple(ops.iter().map(|o| resolve(index, slots, o)).collect())
                 }
-                Op::Array(ops) => {
-                    ir::Operand::Array(ops.iter().map(|o| resolve(index, slots, o)).collect())
+                Op::Array(ops, fixed) => {
+                    let ops = ops.iter().map(|o| resolve(index, slots, o)).collect();
+                    match fixed {
+                        true => ir::Operand::FixedArray(ops),
+                        false => ir::Operand::Array(ops),
+                    }
                 }
             }
         }
