@@ -55,11 +55,9 @@ impl PositionParser {
             .map_err(|err| miette!("could not replace builtins: {err}"))?;
 
         // Load the source position file, and add instructions using `!include`.
-        let includes = YamlInclude::new(root_path.clone())
+        let includes_fmt = YamlInclude::new(root_path.clone())
+            .and_then(|includes| includes.to_yaml_string())
             .map_err(|err| miette!("could not load includes: {}", err))?;
-
-        // This will parse the includes and output the final content.
-        let includes_fmt = format!("{includes}");
         let content = helpers::replace_builtins(&includes_fmt)
             .map_err(|err| miette!("could not replace builtins: {}", err))?;
 

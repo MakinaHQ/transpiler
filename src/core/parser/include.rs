@@ -1,6 +1,6 @@
 use saphyr::{Mapping, Yaml, YamlEmitter};
 
-use std::{collections::HashSet, fmt, fs::canonicalize, path::PathBuf};
+use std::{collections::HashSet, fs::canonicalize, path::PathBuf};
 
 use super::errors::ParserError;
 use super::errors::ParserResult;
@@ -144,14 +144,40 @@ impl YamlInclude {
 
         Ok(canonicalized)
     }
+
+    /// Resolve all includes and emit the resulting document as a YAML string.
+    pub fn to_yaml_string(&self) -> ParserResult<String> {
+        let doc = self.parse()?;
+        let mut out_str = String::new();
+        YamlEmitter::new(&mut out_str)
+            .dump(&doc)
+            .map_err(|err| ParserError::YamlEmit(err.to_string()))?;
+
+        Ok(out_str)
+    }
 }
 
-impl fmt::Display for YamlInclude {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut out_str = String::new();
-        let mut emitter = YamlEmitter::new(&mut out_str);
-        emitter.dump(&self.parse().unwrap()).unwrap();
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        write!(f, "{out_str}")
+    #[test]
+    fn missing_include_returns_error() {
+        let dir = std::env::temp_dir().join(format!("yaml-include-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.join("caliber.yaml");
+        std::fs::write(
+            &root,
+            "positions:\n  - instructions: !include \"./instructions/missing.yaml\"\n",
+        )
+        .unwrap();
+
+        let result = YamlInclude::new(root).unwrap().to_yaml_string();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert!(matches!(
+            result,
+            Err(ParserError::InvalidIncludePath(path)) if path == "./instructions/missing.yaml"
+        ));
     }
 }

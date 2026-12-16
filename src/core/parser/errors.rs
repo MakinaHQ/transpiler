@@ -17,6 +17,9 @@ pub enum ParserError {
     #[error("YAML parsing error: {0}")]
     YamlParse(#[from] saphyr::ScanError),
 
+    #[error("YAML emit error: {0}")]
+    YamlEmit(String),
+
     #[error("Invalid Yaml")]
     InvalidYaml,
 
