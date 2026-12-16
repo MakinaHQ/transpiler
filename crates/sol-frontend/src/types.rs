@@ -77,7 +77,7 @@ impl<'g> Ctx<'g> {
                 DynSolValue::FixedBytes(B256::right_padding_from(b.as_slice()), b.size().into())
             }
             ConstValue::Address(a) | ConstValue::Contract(_, a) => DynSolValue::Address(*a),
-            ConstValue::Udvt(_, inner) => self.const_value(inner, None, span)?,
+            ConstValue::Udvt(_, inner) => self.const_value(inner, ty, span)?,
             ConstValue::Bytes(s, BytesKind::String) => {
                 DynSolValue::String(String::from_utf8_lossy(s.as_byte_str()).into_owned())
             }
