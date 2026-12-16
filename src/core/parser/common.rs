@@ -1,4 +1,4 @@
-use std::{ops::Deref, sync::Arc};
+use std::ops::Deref;
 
 use alloy::dyn_abi::DynSolType;
 use miette::{Diagnostic, NamedSource, SourceSpan};
@@ -66,29 +66,6 @@ impl ParserError {
 
     pub fn msg(&self) -> &str {
         &self.msg
-    }
-}
-
-/// Where a position is declared, so checks after parsing can still point at its YAML.
-#[derive(Clone, PartialEq)]
-pub struct SourceLocation {
-    pub name: String,
-    pub source: Arc<String>,
-    pub span: Span,
-}
-
-/// Prints only the file name: `source` is the YAML after `!include` expansion, so
-/// neither it nor `span`'s line numbers match the file on disk.
-impl std::fmt::Debug for SourceLocation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.name)
-    }
-}
-
-impl SourceLocation {
-    pub fn error(&self, msg: impl Into<String>) -> ParserError {
-        let src = NamedSource::new(&self.name, self.source.to_string());
-        ParserError::new(src, self.span, msg)
     }
 }
 
