@@ -16,7 +16,7 @@ interface IWsrusd {
     function deposit(uint256 assets, address receiver) external returns (uint256);
 }
 
-/// The withdraw blueprint's own USDC constant.
+// The withdraw blueprint's own USDC constant.
 IERC20 constant BLUEPRINT_USDC = IERC20(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48);
 
 /// dusd mainnet caliber config.
