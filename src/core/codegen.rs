@@ -233,29 +233,14 @@ fn transpile_call_value(
 
 /// Encodes a literal operand and returns it with its weiroll dynamic flag.
 ///
-/// Quirk kept for root parity: input literals use `abi_encode_params`, while blueprint
-/// scalars use `abi_encode` with the length prefix dropped for bytes/string. The two agree
-/// for every static value.
-fn transpile_literal(literal: &ir::Literal) -> (Bytes, bool) {
-    match literal {
-        ir::Literal::Input(value) => {
-            let encoded: Bytes = match value {
-                DynSolValue::String(_) => value.abi_encode_params().into_iter().skip(32).collect(),
-                _ => value.abi_encode_params().into(),
-            };
-
-            (encoded, value.is_dynamic())
-        }
-        ir::Literal::Scalar(value) => {
-            let mut encoded = value.abi_encode();
-
-            if matches!(value, DynSolValue::String(_) | DynSolValue::Bytes(_)) {
-                encoded = encoded.iter().skip(32).cloned().collect();
-            }
-
-            (encoded.into(), value.is_dynamic())
-        }
+/// Quirk kept for root parity: values use `abi_encode`, with the offset word dropped for
+/// bytes and string so the state holds their length and data.
+fn transpile_literal(value: &DynSolValue) -> (Bytes, bool) {
+    let mut encoded = value.abi_encode();
+    if matches!(value, DynSolValue::String(_) | DynSolValue::Bytes(_)) {
+        encoded.drain(..32);
     }
+    (encoded.into(), value.is_dynamic())
 }
 
 fn transpile_reserved_slots(
@@ -386,10 +371,7 @@ mod test {
     }
 
     fn literal(value: u64) -> ir::Operand {
-        ir::Operand::Literal(ir::Literal::Scalar(DynSolValue::Uint(
-            U256::from(value),
-            256,
-        )))
+        ir::Operand::Literal(DynSolValue::Uint(U256::from(value), 256))
     }
 
     fn instruction(calls: Vec<ir::Call>) -> ir::Instruction {
@@ -469,7 +451,7 @@ mod test {
         assert!(codegen(&instruction(vec![call(vec![fixed])])).is_ok());
         let tuple = |n: u64| {
             let bytes = DynSolValue::Bytes(vec![1, 2, 3]);
-            let mut members = vec![ir::Operand::Literal(ir::Literal::Scalar(bytes))];
+            let mut members = vec![ir::Operand::Literal(bytes)];
             members.extend(args(n - 1));
             ir::Operand::Tuple(members)
         };

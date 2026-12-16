@@ -67,7 +67,8 @@ pub struct Call {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Operand {
-    Literal(Literal),
+    /// A constant, encoded as described in `codegen::transpile_literal`.
+    Literal(DynSolValue),
     /// Index into [Action::slots].
     Slot(usize),
     /// Index into [Action::calls] of an earlier call.
@@ -75,16 +76,6 @@ pub enum Operand {
     Tuple(Vec<Operand>),
     Array(Vec<Operand>),
     FixedArray(Vec<Operand>),
-}
-
-/// A constant operand. The variant records where the value came from, because the two
-/// sources are encoded differently (see `codegen::literal`).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Literal {
-    /// A value supplied by the instruction's inputs.
-    Input(DynSolValue),
-    /// A value written in the blueprint.
-    Scalar(DynSolValue),
 }
 
 #[derive(Debug, Clone, PartialEq)]

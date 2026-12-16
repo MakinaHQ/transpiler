@@ -249,9 +249,9 @@ fn bind_parameter(
     };
 
     Ok(match parameter {
-        BlueprintParameter::Input(name) => ir::Operand::Literal(ir::Literal::Input(
-            find_input(name, definition, blueprint)?.value.clone(),
-        )),
+        BlueprintParameter::Input(name) => {
+            ir::Operand::Literal(find_input(name, definition, blueprint)?.value.clone())
+        }
         BlueprintParameter::InputSlot(name) => ir::Operand::Slot(
             action
                 .input_slots
@@ -264,9 +264,7 @@ fn bind_parameter(
         BlueprintParameter::DynamicArray(params) => ir::Operand::Array(bind_all(params)?),
         BlueprintParameter::Tuple(params) => ir::Operand::Tuple(bind_all(params)?),
         BlueprintParameter::FixedArray(params, _) => ir::Operand::FixedArray(bind_all(params)?),
-        BlueprintParameter::Scalar(value) => {
-            ir::Operand::Literal(ir::Literal::Scalar(value.value.clone()))
-        }
+        BlueprintParameter::Scalar(value) => ir::Operand::Literal(value.value.clone()),
     })
 }
 
