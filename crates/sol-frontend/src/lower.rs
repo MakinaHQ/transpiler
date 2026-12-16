@@ -528,7 +528,8 @@ impl<'g> Lowerer<'g> {
                 "native value is not supported by this frontend yet",
             ));
         }
-        if self.tags(fid).iter().any(|t| t.name == "array") {
+        let tags = self.tags(fid);
+        if tags.iter().any(|t| t.name == "array") {
             return self.array(e, fid, args);
         }
         let recv = match &callee.kind {
@@ -547,7 +548,6 @@ impl<'g> Lowerer<'g> {
                 ));
             }
         };
-        let tags = self.tags(fid);
         if let Some(t) = tags
             .iter()
             .find(|t| t.name != "notice" && t.name != "selector")
