@@ -49,13 +49,7 @@ impl<'g> FnLowerer<'_, 'g> {
                 ));
             }
         };
-        if let Some(t) = tags
-            .iter()
-            .find(|t| t.name != "notice" && t.name != "selector")
-        {
-            let msg = format!("unsupported tag `@custom:{}` on a called function", t.name);
-            return Err(ctx.error(t.span, msg, "here", None));
-        }
+        ctx.check_tags(fid, &["selector"])?;
         let target = match self.expr(recv)? {
             Val::Lit(l) => literal_value(&l).as_address(),
             _ => None,

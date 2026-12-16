@@ -75,27 +75,22 @@ impl ContractSpec {
         let inherited = |name: &str| {
             (contract.linearized_bases.iter()).find_map(|&b| Some((b, ctx.tag(b, name)?)))
         };
-        let ids: Vec<_> = (ctx.tags(ctx.contract).into_iter())
-            .filter(|t| t.name == "id")
-            .collect();
-        let id = match &ids[..] {
-            [] => {
-                let help = "every position needs a unique position ID".to_string();
-                let msg = "missing `@custom:id <decimal id>`";
-                return Err(ctx.error(contract.name.span, msg, "position", Some(&help)));
-            }
-            [t] => position_id(ctx, t)?,
-            [_, t, ..] => {
-                let help = "a position has exactly one ID";
-                return Err(ctx.error(t.span, "repeated `@custom:id`", "second ID", Some(help)));
-            }
+        let Some(id_tag) = ctx.tag(ctx.contract, "id") else {
+            let help = "every position needs a unique position ID";
+            let msg = "missing `@custom:id <decimal id>`";
+            return Err(ctx.error(contract.name.span, msg, "position", Some(help)));
         };
-        let group_id = (ctx.tag(ctx.contract, "group"))
-            .and_then(|t| t.content.parse::<U256>().ok())
-            .ok_or_else(|| {
-                let msg = "missing `@custom:group <id>`";
-                ctx.error(contract.name.span, msg, "position", None)
-            })?;
+        let id = decimal(ctx, &id_tag, "position ID")?;
+        if id.is_zero() {
+            let help = "the Caliber rejects ID 0; use a fresh one";
+            let msg = "position ID 0 is reserved";
+            return Err(ctx.error(id_tag.span, msg, "here", Some(help)));
+        }
+        let Some(group) = ctx.tag(ctx.contract, "group") else {
+            let msg = "missing `@custom:group <id>`";
+            return Err(ctx.error(contract.name.span, msg, "position", None));
+        };
+        let group_id = decimal(ctx, &group, "group ID")?;
         let position_tokens = match inherited("position-tokens") {
             Some((base, t)) => ctx.token_list(&t, base.into())?,
             None => vec![],
@@ -163,18 +158,26 @@ impl FunctionSpec {
                     None,
                 )
             })?;
+        let names: Vec<_> = (f.parameters.iter())
+            .map(|&p| gcx.hir.variable(p).name.map(|n| n.to_string()))
+            .collect();
+        let slot_tags = tags.iter().filter(|t| t.name == "slot");
+        for (i, t) in slot_tags.clone().enumerate() {
+            let name = slot_name(t);
+            if !names.iter().any(|n| n.as_deref() == Some(name)) {
+                let msg = format!("`@custom:slot` names no parameter `{name}`");
+                return Err(ctx.error(t.span, msg, "here", None));
+            }
+            if slot_tags.clone().take(i).any(|s| slot_name(s) == name) {
+                let msg = format!("repeated `@custom:slot` for `{name}`");
+                return Err(ctx.error(t.span, msg, "second slot tag", None));
+            }
+        }
         let natspec = gcx.natspec_view(fid.into());
-        let params = (f.parameters.iter().enumerate())
-            .map(|(i, &p)| {
-                let name = gcx
-                    .hir
-                    .variable(p)
-                    .name
-                    .map(|n| n.to_string())
-                    .unwrap_or_default();
-                let slot = tags.iter().find(|t| {
-                    t.name == "slot" && t.content.split_whitespace().next() == Some(name.as_str())
-                });
+        let params = (names.iter().enumerate())
+            .map(|(i, name)| {
+                let name = name.clone().unwrap_or_default();
+                let slot = slot_tags.clone().find(|t| slot_name(t) == name);
                 Ok(SlotSpec {
                     description: natspec
                         .parameter(i)
@@ -222,20 +225,24 @@ impl Ctx<'_> {
         self.tags(item).into_iter().find(|t| t.name == name)
     }
 
+    /// Rejects tags outside `allowed` and repeated tags, since readers take a tag's first
+    /// occurrence. `@custom:slot` repeats once per parameter, and Solar reads each line of a
+    /// multi-line comment as its own `@notice`.
     pub(crate) fn check_tags(&self, item: impl Into<ItemId>, allowed: &[&str]) -> R<()> {
         let tags = self.tags(item);
-        match tags
-            .iter()
-            .find(|t| t.name != "notice" && !allowed.contains(&t.name.as_str()))
-        {
-            Some(t) => Err(self.error(
-                t.span,
-                format!("unsupported tag `@custom:{}`", t.name),
-                "here",
-                Some(&format!("this frontend reads only {}", allowed.join(", "))),
-            )),
-            None => Ok(()),
+        for (i, t) in tags.iter().enumerate() {
+            if t.name != "notice" && !allowed.contains(&t.name.as_str()) {
+                let help = format!("this frontend reads only {}", allowed.join(", "));
+                let msg = format!("unsupported tag `@custom:{}`", t.name);
+                return Err(self.error(t.span, msg, "here", Some(&help)));
+            }
+            let repeatable = matches!(t.name.as_str(), "slot" | "notice");
+            if !repeatable && tags[..i].iter().any(|s| s.name == t.name) {
+                let msg = format!("repeated `@custom:{}`", t.name);
+                return Err(self.error(t.span, msg, "second tag", Some("write each tag once")));
+            }
         }
+        Ok(())
     }
 
     /// The addresses `@custom:<tag> A, B` (or `none`) names, resolved in `scope`.
@@ -297,23 +304,19 @@ impl Ctx<'_> {
     }
 }
 
-/// A nonzero decimal below 2^256, as the Caliber accepts it.
-fn position_id(ctx: &Ctx<'_>, tag: &Tag) -> R<U256> {
+/// A decimal below 2^256. `U256::from_str` alone would also take `0x`, `0o` and `0b` prefixes.
+fn decimal(ctx: &Ctx<'_>, tag: &Tag, what: &str) -> R<U256> {
     let digits = !tag.content.is_empty() && tag.content.bytes().all(|b| b.is_ascii_digit());
-    let id = digits.then(|| tag.content.parse::<U256>().ok()).flatten();
-    match id {
-        Some(id) if id.is_zero() => {
-            let help = "the Caliber rejects ID 0; use a fresh one".to_string();
-            Err(ctx.error(tag.span, "position ID 0 is reserved", "here", Some(&help)))
-        }
-        Some(id) => Ok(id),
-        None => Err(ctx.error(
-            tag.span,
-            format!("`{}` is not a position ID", tag.content),
-            "here",
-            Some("write one decimal number below 2^256"),
-        )),
-    }
+    (digits.then(|| tag.content.parse::<U256>().ok()).flatten()).ok_or_else(|| {
+        let msg = format!("`{}` is not a {what}", tag.content);
+        let help = "write one decimal number below 2^256";
+        ctx.error(tag.span, msg, "here", Some(help))
+    })
+}
+
+/// The parameter a `@custom:slot <name> <input type>` tag names.
+fn slot_name(tag: &Tag) -> &str {
+    tag.content.split_whitespace().next().unwrap_or_default()
 }
 
 fn snake_case(name: &str) -> String {

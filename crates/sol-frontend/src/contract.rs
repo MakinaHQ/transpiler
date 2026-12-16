@@ -12,6 +12,10 @@ use crate::natspec::{CONTRACT_TAGS, ContractSpec};
 use crate::{R, ctx::Ctx, expr::Val, types::literal_value};
 
 pub(crate) fn lower(mut ctx: Ctx<'_>) -> R<ir::Position> {
+    // Every tag reader below takes a tag's first occurrence, so repeats are rejected first.
+    for &base in ctx.gcx.hir.contract(ctx.contract).linearized_bases {
+        ctx.check_tags(base, CONTRACT_TAGS)?;
+    }
     ctx.immutables = bind_immutables(&ctx)?;
     let gcx = ctx.gcx;
     let contract = gcx.hir.contract(ctx.contract);
@@ -45,7 +49,6 @@ fn bind_immutables(ctx: &Ctx<'_>) -> R<HashMap<VariableId, ir::Literal>> {
     let gcx = ctx.gcx;
     let bases = gcx.hir.contract(ctx.contract).linearized_bases;
     for &base in bases {
-        ctx.check_tags(base, CONTRACT_TAGS)?;
         for vid in gcx.hir.contract(base).variables() {
             let var = gcx.hir.variable(vid);
             if !var.is_constant() && !var.is_immutable() {

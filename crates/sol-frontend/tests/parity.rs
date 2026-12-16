@@ -125,6 +125,21 @@ fn rejects_malformed_ids() {
     }
 }
 
+/// Tag readers take a tag's first occurrence, so a tag that is repeated, loose or names no
+/// parameter must fail instead of being dropped.
+#[test]
+fn rejects_ambiguous_tags() {
+    for (file, message) in [
+        ("slot_typo", "`@custom:slot` names no parameter `amout`"),
+        ("repeated_slot", "repeated `@custom:slot` for `amount`"),
+        ("repeated_label", "repeated `@custom:label`"),
+        ("hex_group", "`0x10` is not a group ID"),
+    ] {
+        let plain = rejection(&format!("natspec/{file}.sol"));
+        assert!(plain.contains(message), "{plain}");
+    }
+}
+
 #[test]
 fn rejects_zero_id() {
     let plain = rejection("position_id/zero.sol");
