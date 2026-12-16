@@ -77,10 +77,7 @@ impl<'g> FnLowerer<'_, 'g> {
                 }
             }
             ExprKind::Member(base, field) if struct_member => return self.field(e, base, *field),
-            ExprKind::Array(items) => {
-                let vals = items.iter().map(|i| self.expr(i)).collect::<R<_>>()?;
-                return Ok(Val::FixedArray(vals));
-            }
+            ExprKind::Array(items) => return Ok(Val::FixedArray(self.exprs(items, None, e.span)?)),
             _ => {}
         }
         if let Ok(c) = gcx.const_eval().eval_expr(e) {
@@ -163,8 +160,7 @@ impl<'g> FnLowerer<'_, 'g> {
             && let TyKind::Struct(sid) = t.kind
         {
             let fields = gcx.struct_field_types(sid);
-            let vals = args.iter().zip(fields).map(|(a, &t)| self.passed(a, t));
-            return Ok(Val::Tuple(vals.collect::<R<_>>()?));
+            return Ok(Val::Tuple(self.exprs(args, Some(fields), e.span)?));
         }
         let abi = |e: &hir::Expr<'_>| ctx.sol_type(gcx.type_of_expr(e.id)?, e.span).ok();
         // A conversion that cannot change the ABI word is transparent: the value keeps the
@@ -183,6 +179,35 @@ impl<'g> FnLowerer<'_, 'g> {
             &format!("the conversion `{}`", ctx.snippet(e.span)),
             "only conversions that keep the ABI word, such as widening, and constant conversions are accepted",
         ))
+    }
+
+    /// Lowers a list of arguments, each where a value of its type in `tys` is expected, if
+    /// given. Solidity does not fix the order in which arguments are evaluated, so at most one
+    /// of them may make calls; one argument's own nested calls, as in `f(g(h()))`, are ordered.
+    pub(crate) fn exprs(
+        &mut self,
+        args: &'g [hir::Expr<'g>],
+        tys: Option<&[Ty<'g>]>,
+        span: Span,
+    ) -> R<Vec<Val<'g>>> {
+        let mut vals = vec![];
+        let mut with_calls = 0;
+        for (i, a) in args.iter().enumerate() {
+            let before = self.plan.calls.len();
+            vals.push(match tys {
+                Some(tys) => self.passed(a, tys[i])?,
+                None => self.expr(a)?,
+            });
+            with_calls += usize::from(self.plan.calls.len() > before);
+        }
+        if with_calls > 1 {
+            return Err(self.ctx.reject(
+                span,
+                "more than one argument that makes a call",
+                "Solidity does not fix the order of argument evaluation; bind those calls to locals first",
+            ));
+        }
+        Ok(vals)
     }
 
     /// Lowers `a` where a value of type `ty` is expected. A string literal has no type of its

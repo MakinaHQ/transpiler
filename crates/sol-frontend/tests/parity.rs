@@ -140,6 +140,18 @@ fn rejects_ambiguous_tags() {
     }
 }
 
+/// Struct fields and array items are arguments too, so two of them cannot both make calls.
+#[test]
+fn rejects_unordered_calls_in_nested_arguments() {
+    for file in ["struct_fields", "array_items"] {
+        let plain = rejection(&format!("argument_order/{file}.sol"));
+        assert!(
+            plain.contains("more than one argument that makes a call"),
+            "{plain}"
+        );
+    }
+}
+
 /// `return c.f()` with two return values must not lower to a single tuple output.
 #[test]
 fn rejects_returning_several_values_at_once() {

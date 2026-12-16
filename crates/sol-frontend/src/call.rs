@@ -58,21 +58,13 @@ impl<'g> FnLowerer<'_, 'g> {
             let help = "call targets must be constants or immutables";
             ctx.reject(recv.span, "a call target computed at run time", help)
         })?;
-        let mut ops = vec![];
-        let mut with_calls = 0;
-        for (a, &p) in args.iter().zip(f.parameters) {
-            let before = self.plan.calls.len();
-            let v = self.passed(a, gcx.type_of_item(p.into()))?;
-            with_calls += usize::from(self.plan.calls.len() > before);
-            ops.push(self.plan.operand(ctx, v, a.span)?);
-        }
-        if with_calls > 1 {
-            return Err(ctx.reject(
-                e.span,
-                "a call with more than one argument that makes a call",
-                "Solidity does not fix the order of argument evaluation; bind those calls to locals first",
-            ));
-        }
+        let params: Vec<_> = (f.parameters.iter())
+            .map(|&p| gcx.type_of_item(p.into()))
+            .collect();
+        let vals = self.exprs(args, Some(&params), e.span)?;
+        let ops = (vals.into_iter().zip(args))
+            .map(|(v, a)| self.plan.operand(ctx, v, a.span))
+            .collect::<R<_>>()?;
         let returns: Vec<_> = f
             .returns
             .iter()
@@ -144,8 +136,7 @@ impl<'g> FnLowerer<'_, 'g> {
                 "it must be a free function returning its parameters as one dynamic array of their type",
             ));
         }
-        let vals = args.iter().map(|a| self.expr(a)).collect::<R<_>>()?;
-        Ok(Val::DynArray(vals))
+        Ok(Val::DynArray(self.exprs(args, None, e.span)?))
     }
 
     /// `abi.encode(x)` where `x` is the whole static return value of an earlier call, as the
@@ -157,7 +148,7 @@ impl<'g> FnLowerer<'_, 'g> {
     ) -> R<Val<'g>> {
         let (ctx, gcx) = (self.ctx, self.ctx.gcx);
         let args = ctx.unnamed(args, e.span)?;
-        let vals = args.iter().map(|a| self.expr(a)).collect::<R<Vec<_>>>()?;
+        let vals = self.exprs(args, None, e.span)?;
         // `abi.encode(a, b)` of every value a call returned, in order, as in
         // `(int56[] memory a, uint160[] memory b) = pool.observe(...)`.
         if let Some(Val::ReturnValue { call, .. }) = vals.first()
