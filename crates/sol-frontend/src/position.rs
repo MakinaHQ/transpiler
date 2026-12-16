@@ -207,17 +207,12 @@ impl<'g> Lowerer<'g> {
                         "constructors may only assign their parameters to immutables",
                     ));
                 };
-                let v = self.expr(rhs)?;
-                self.env.insert(vid, v);
-            }
-        }
-        // Immutables are filled by the position itself, like an instruction's inputs.
-        for &base in bases {
-            for vid in gcx.hir.contract(base).variables() {
+                let mut v = self.expr(rhs)?;
+                // Immutables are filled by the position itself, like an instruction's inputs,
+                // and keep their declared integer type.
                 if gcx.hir.variable(vid).is_immutable()
-                    && let Some(Val::Lit(l)) = self.env.get(&vid)
+                    && let Val::Lit(l) = &v
                 {
-                    // Like a YAML instruction input, the value keeps its declared integer type.
                     let ty =
                         self.sol_type(gcx.type_of_item(vid.into()), gcx.hir.variable(vid).span)?;
                     let digits = match literal_value(l) {
@@ -225,16 +220,15 @@ impl<'g> Lowerer<'g> {
                         DynSolValue::Int(v, _) => Some(v.to_string()),
                         _ => None,
                     };
-                    let v = digits
+                    let value = digits
                         .and_then(|d| integer(&ty, &d))
                         .unwrap_or_else(|| literal_value(l).clone());
-                    self.env.insert(vid, Val::Lit(ir::Literal::Input(v)));
+                    v = Val::Lit(ir::Literal::Input(value));
                 }
+                self.env.insert(vid, v);
             }
-            if let Some(ctor) = gcx.hir.contract(base).ctor {
-                for p in gcx.hir.function(ctor).parameters {
-                    self.env.remove(p);
-                }
+            for p in gcx.hir.function(ctor).parameters {
+                self.env.remove(p);
             }
         }
         Ok(())
