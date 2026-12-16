@@ -19,6 +19,7 @@ IMorpho constant MORPHO_BLUE = IMorpho(0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFC
 Id constant MARKET = Id.wrap(0xe1b65304edd8ceaea9b629df4c3c926a37d1216e27900505c04f14b2ed279f33);
 
 /// @notice Morpho USDC loan (market: 0xe1b6...9f33)
+/// @custom:id 71113914840865297411820908650005851500
 /// @custom:group 0
 /// @custom:label RLP/USDC (0xe1b6...9f33)
 contract RlpUsdcLoan is Machine, MorphoLend(MORPHO_BLUE, MARKET, IERC20(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)) {}

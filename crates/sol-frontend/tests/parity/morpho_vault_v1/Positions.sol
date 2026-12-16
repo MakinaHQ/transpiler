@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Morpho Vault USDC Steakhouse Reservoir
+/// @custom:id 128264429154381135287798106504544985667
 /// @custom:group 0
 /// @custom:label Smokehouse Reservoir USDC
 /// @custom:position-tokens VAULT

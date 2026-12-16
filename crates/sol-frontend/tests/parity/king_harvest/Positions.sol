@@ -16,6 +16,7 @@ abstract contract Machine is
 {}
 
 /// @notice King Harvest
+/// @custom:id 778
 /// @custom:group 0
 /// @custom:label KING
 /// @custom:protocol king

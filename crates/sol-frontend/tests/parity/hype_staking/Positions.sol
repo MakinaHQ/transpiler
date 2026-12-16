@@ -15,6 +15,7 @@ abstract contract Machine is
 ICalldataEncoder constant ENCODER = ICalldataEncoder(0x6843d773eE6D6F173428EEa127b5a16E09cB041b);
 
 /// @notice Hyperliquid HyperCore staking - HYPE
+/// @custom:id 19851144824312370607092498205907629695224274673218718687635366005313099626978
 /// @custom:group 0
 /// @custom:label HYPE staking
 /// @custom:protocol hyperliquid

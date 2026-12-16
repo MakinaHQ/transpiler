@@ -16,6 +16,7 @@ abstract contract Machine is
 {}
 
 /// @notice USCC Redemption (USCC burned, USDC paid to the attached Safe)
+/// @custom:id 110504959099929678971014067507667643402574237725558963114945016510709054718133
 /// @custom:group 0
 /// @custom:label USCC Redemption
 contract UsccRedemption is

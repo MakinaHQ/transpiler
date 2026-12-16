@@ -1,10 +1,9 @@
 //! One contract to one position: its immutables, bound through the constructor chain, then
 //! one instruction per external function.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use alloy_dyn_abi::DynSolValue;
-use alloy_primitives::U256;
 use solar::sema::hir::{ExprKind, FunctionId, StmtKind, VariableId};
 use transpiler::core::ir;
 
@@ -12,15 +11,10 @@ use crate::function::{self, FnLowerer};
 use crate::natspec::{CONTRACT_TAGS, ContractSpec};
 use crate::{R, ctx::Ctx, expr::Val, types::literal_value};
 
-pub(crate) fn lower(mut ctx: Ctx<'_>, lock: &BTreeMap<String, String>) -> R<ir::Position> {
+pub(crate) fn lower(mut ctx: Ctx<'_>) -> R<ir::Position> {
     ctx.immutables = bind_immutables(&ctx)?;
     let gcx = ctx.gcx;
     let contract = gcx.hir.contract(ctx.contract);
-    let name = contract.name.to_string();
-    let id = (lock.get(&name).and_then(|id| id.parse::<U256>().ok())).ok_or_else(|| {
-        let msg = format!("`{name}` has no ID in positions.lock");
-        ctx.error(contract.name.span, msg, "position", None)
-    })?;
     let spec = ContractSpec::parse(&ctx)?;
 
     // Base functions first, each contract's in source order.
@@ -33,10 +27,10 @@ pub(crate) fn lower(mut ctx: Ctx<'_>, lock: &BTreeMap<String, String>) -> R<ir::
     };
     functions.sort_by_key(|&f| (std::cmp::Reverse(depth(f)), gcx.hir.function(f).span.lo()));
     let instructions = (functions.into_iter())
-        .map(|fid| function::lower(&ctx, &spec, fid, id))
+        .map(|fid| function::lower(&ctx, &spec, fid, spec.id))
         .collect::<R<_>>()?;
     Ok(ir::Position {
-        id,
+        id: spec.id,
         group_id: spec.group_id,
         instructions,
         location: None,

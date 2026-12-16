@@ -17,6 +17,7 @@ abstract contract Machine is
 ISpoke constant MAIN_CORE = ISpoke(0x94e7A5dCbE816e498b89aB752661904E2F56c485);
 
 /// @notice AaveV4 Main Core USDC debt
+/// @custom:id 230947610734786707026180067067328050829
 /// @custom:group 8
 /// @custom:label USDC - Main Core
 contract MainCoreUsdc is Machine, AaveV4Borrow(MAIN_CORE, 7, IERC20(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)) {}

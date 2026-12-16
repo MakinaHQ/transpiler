@@ -24,6 +24,7 @@ abstract contract Machine is
     )
 {}
 
+/// @custom:id 1
 /// @custom:group 0
 /// @custom:label Fixed array field
 /// @custom:protocol test

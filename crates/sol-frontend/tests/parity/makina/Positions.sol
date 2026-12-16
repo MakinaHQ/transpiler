@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Makina DCM
+/// @custom:id 278484858964719262695357945750068730966
 /// @custom:group 0
 /// @custom:label DCM
 contract Dcm is

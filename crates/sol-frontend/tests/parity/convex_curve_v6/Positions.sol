@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Convex USDC/crvUSD
+/// @custom:id 325002806383600319439358862074549790880
 /// @custom:group 0
 /// @custom:label USDC/crvUSD
 contract UsdcCrvusd is

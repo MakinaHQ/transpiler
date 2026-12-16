@@ -29,6 +29,7 @@ abstract contract Machine is
 {}
 
 /// @notice wsrUSD/USDC Morpho Loop
+/// @custom:id 417385760312948576721304958672130495867
 /// @custom:group 0
 /// @custom:label wsrUSD/USDC Morpho Loop
 /// @custom:protocol morpho

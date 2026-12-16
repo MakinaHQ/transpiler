@@ -25,6 +25,7 @@ abstract contract Machine is
 {}
 
 /// @notice Attached Safe
+/// @custom:id 108190441586059729654767051633271106603975264136610275741002200346967568500452
 /// @custom:group 0
 /// @custom:label Attached Safe
 /// @custom:protocol safe

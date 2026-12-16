@@ -52,6 +52,7 @@ abstract contract Machine is
 {}
 
 /// @notice EtherFi Async Redemption (weETH/wstETH → WETH)
+/// @custom:id 322046840994279646166683717130453698757
 /// @custom:group 0
 /// @custom:label EtherFi Async Redemption
 /// @custom:protocol etherfi

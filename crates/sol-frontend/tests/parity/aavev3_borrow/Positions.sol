@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice AaveV3 Borrow USDC
+/// @custom:id 227329230297595858214811008018294296109
 /// @custom:group 2
 /// @custom:label USDC - Borrow
 /// @custom:position-tokens RECEIPT

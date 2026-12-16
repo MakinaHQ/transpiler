@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Midas mGlobal Swap In (synthetic)
+/// @custom:id 74279913377154171133723219389628797435147974258238735195930105321760025303591
 /// @custom:group 0
 /// @custom:label mGlobal Swap In (synthetic)
 contract MglobalSwapIn is

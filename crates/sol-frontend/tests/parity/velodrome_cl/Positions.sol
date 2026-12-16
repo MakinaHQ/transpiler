@@ -24,6 +24,7 @@ IComparisons constant UNSIGNED_MATH = IComparisons(0x3D623B199E290358416415eA7e0
 IRevertIf constant BOOLEAN_HELPER = IRevertIf(0x8dc60173F37B34998FD5B2aeF47Dd68C68CC22C4);
 
 /// @notice Velodrome CL USD₮0/USDT
+/// @custom:id 1005
 /// @custom:group 0
 /// @custom:label USDT0/USDT ts1 (0x4da4...e0bd)
 contract Usdt0UsdtTs1 is

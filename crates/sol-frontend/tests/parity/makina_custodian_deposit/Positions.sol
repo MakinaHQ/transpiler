@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Midas mGlobal Full Redemption MPC Deposit (claim)
+/// @custom:id 11700053247407221328952389217009027446166702428890812784458460472563724446166
 /// @custom:group 0
 /// @custom:label mGLOBAL MPC Deposit
 contract MglobalMpcDeposit is

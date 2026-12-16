@@ -24,6 +24,7 @@ ISwapModule constant SWAP_MODULE = ISwapModule(0x923c98b22F9c367A109E93f7dfBaCa2
 IFlashloanAggregator constant FLASH_LOAN_AGGREGATOR = IFlashloanAggregator(0x820D35e62Ad73a5Dc7b81d54cE993080d2064065);
 
 /// @notice sUSDS/USDT Morpho Loop
+/// @custom:id 615507982534160798943526170894352617089
 /// @custom:group 0
 /// @custom:label sUSDS/USDT Morpho Loop
 contract SusdsUsdtLoop is

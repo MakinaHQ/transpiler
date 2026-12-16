@@ -16,6 +16,7 @@ abstract contract Machine is
 {}
 
 /// @notice Fluid Rewards Harvest
+/// @custom:id 782
 /// @custom:group 0
 /// @custom:label Fluid Rewards
 /// @custom:protocol fluid

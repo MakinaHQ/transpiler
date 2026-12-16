@@ -1,5 +1,5 @@
 //! Parity: every folder under `tests/parity/` holds a YAML caliber (`caliber.yaml`) and the
-//! Solidity positions it should match (`Positions.sol`, with IDs in `positions.lock`). Each
+//! Solidity positions it should match (`Positions.sol`, each with its `@custom:id`). Each
 //! side is lowered on its own and the two `ir::Program`s must be equal. Only source locations
 //! are cleared; everything else, including the `tokens` table, is compared as is.
 //! Solidity shared between cases (interfaces, protocol contracts) lives in `tests/sol/`.
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use transpiler::core::{frontend::program_from_yaml, ir};
 
-const FILES: [&str; 3] = ["caliber.yaml", "Positions.sol", "positions.lock"];
+const FILES: [&str; 2] = ["caliber.yaml", "Positions.sol"];
 
 fn cases() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity");
@@ -26,7 +26,7 @@ fn yaml(case: &Path) -> miette::Result<ir::Program> {
 }
 
 fn sol(case: &Path) -> miette::Result<ir::Program> {
-    sol_frontend::lower(&case.join("Positions.sol"), &case.join("positions.lock"))
+    sol_frontend::lower(&case.join("Positions.sol"))
 }
 
 fn without_locations(mut program: ir::Program) -> ir::Program {
@@ -91,6 +91,87 @@ fn parity() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
 }
 
+/// The plain-text diagnostic for `tests/reject/<file>`, which must not lower.
+fn rejection(file: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/reject")
+        .join(file);
+    let err = sol_frontend::lower(&path).expect_err(file);
+    let plain = String::from_utf8(strip_ansi(format!("{err:?}").as_bytes())).unwrap();
+    // miette wraps help text, so compare with whitespace collapsed.
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The suggested ID that follows `after` in a diagnostic.
+fn suggested_id(plain: &str, after: &str) -> u128 {
+    let rest = &plain[plain.find(after).unwrap_or_else(|| panic!("{plain}")) + after.len()..];
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().unwrap_or_else(|_| panic!("{plain}"))
+}
+
+#[test]
+fn rejects_missing_id_with_a_fresh_suggestion() {
+    let plain = rejection("position_id/missing.sol");
+    assert!(plain.contains("missing `@custom:id"), "{plain}");
+    assert!(plain.contains("Missing"), "{plain}");
+    let a = suggested_id(&plain, "add `/// @custom:id ");
+    let b = suggested_id(
+        &rejection("position_id/missing.sol"),
+        "add `/// @custom:id ",
+    );
+    assert!(a != 0 && a != b, "{a} {b}");
+}
+
+#[test]
+fn rejects_malformed_ids() {
+    for (file, content) in [
+        ("hex", "`0x2a` "),
+        ("two_numbers", "`1 2` "),
+        ("too_large", ""),
+    ] {
+        let plain = rejection(&format!("position_id/{file}.sol"));
+        assert!(
+            plain.contains(&format!("{content}is not a position ID")),
+            "{plain}"
+        );
+        assert!(plain.contains(&format!("{file}.sol")), "{plain}");
+    }
+}
+
+#[test]
+fn rejects_zero_id() {
+    let plain = rejection("position_id/zero.sol");
+    assert!(plain.contains("position ID 0 is reserved"), "{plain}");
+    assert_ne!(suggested_id(&plain, "such as "), 0);
+}
+
+#[test]
+fn rejects_repeated_id_tag() {
+    let plain = rejection("position_id/repeated.sol");
+    assert!(plain.contains("repeated `@custom:id`"), "{plain}");
+}
+
+/// IDs are not inherited, so an abstract base, used or not, cannot carry one.
+#[test]
+fn rejects_id_on_abstract_base() {
+    let plain = rejection("position_id/abstract_base.sol");
+    assert!(
+        plain.contains("`Base` is not a position, so it has no ID"),
+        "{plain}"
+    );
+}
+
+/// A copied contract copies its ID; the Caliber keeps one set of IDs.
+#[test]
+fn rejects_duplicate_ids() {
+    let plain = rejection("position_id/duplicate.sol");
+    assert!(
+        plain.contains("`Copy` has the same ID as `Original`"),
+        "{plain}"
+    );
+    assert!(plain.contains("@custom:id 1000"), "{plain}");
+}
+
 /// A fixed array inside a returned struct spans several words, so it cannot be passed on as
 /// one extracted word.
 #[test]
@@ -115,7 +196,7 @@ fn changed_operand_fails_parity() {
         std::fs::create_dir_all(to).unwrap();
         for entry in std::fs::read_dir(from).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "sol" || e == "lock") {
+            if path.extension().is_some_and(|e| e == "sol") {
                 std::fs::copy(&path, to.join(path.file_name().unwrap())).unwrap();
             }
         }

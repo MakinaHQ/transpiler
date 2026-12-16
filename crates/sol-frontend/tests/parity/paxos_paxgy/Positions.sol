@@ -55,6 +55,7 @@ abstract contract Machine is
 {}
 
 /// @notice Paxos Labs PAXGy mint/redeem
+/// @custom:id 91652799183800396784430730836352480486
 /// @custom:group 0
 /// @custom:label PAXGy - Paxos
 /// @custom:protocol paxos

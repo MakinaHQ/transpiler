@@ -17,6 +17,7 @@ abstract contract Machine is
 ISpoke constant MAIN_CORE = ISpoke(0x94e7A5dCbE816e498b89aB752661904E2F56c485);
 
 /// @notice AaveV4 Main Core WBTC collateral
+/// @custom:id 132226786381436300829762649989626073805
 /// @custom:group 8
 /// @custom:label WBTC - Main Core
 contract MainCoreWbtc is Machine, AaveV4Supply(MAIN_CORE, 3, IERC20(0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599)) {}

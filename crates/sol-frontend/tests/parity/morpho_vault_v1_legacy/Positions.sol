@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Morpho - USDC High Yield Instant
+/// @custom:id 113381721232607674663021988927911303225850827259126640828557600167613363278037
 /// @custom:group 0
 /// @custom:label USDC High Yield Instant
 contract UsdcHighYieldInstant is

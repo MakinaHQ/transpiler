@@ -11,8 +11,14 @@ use transpiler::types::{InputType, InstructionType};
 use crate::{R, ctx::Ctx, types::literal_value};
 
 /// NatSpec tags this frontend reads, per place. Any other `@custom:` tag is an error.
-pub(crate) const CONTRACT_TAGS: &[&str] =
-    &["group", "label", "protocol", "debt", "position-tokens"];
+pub(crate) const CONTRACT_TAGS: &[&str] = &[
+    "id",
+    "group",
+    "label",
+    "protocol",
+    "debt",
+    "position-tokens",
+];
 const FUNCTION_TAGS: &[&str] = &[
     "management",
     "accounting",
@@ -33,6 +39,8 @@ pub(crate) struct Tag {
 
 /// What a position contract declares about itself and, where YAML inherits, its bases.
 pub(crate) struct ContractSpec {
+    /// The contract's own `@custom:id`. IDs are never inherited, derived or generated.
+    pub(crate) id: U256,
     pub(crate) group_id: U256,
     /// The contract's own `@custom:label`, the default for its instructions.
     label: Option<String>,
@@ -67,6 +75,24 @@ impl ContractSpec {
         let inherited = |name: &str| {
             (contract.linearized_bases.iter()).find_map(|&b| Some((b, ctx.tag(b, name)?)))
         };
+        let ids: Vec<_> = (ctx.tags(ctx.contract).into_iter())
+            .filter(|t| t.name == "id")
+            .collect();
+        let id = match &ids[..] {
+            [] => {
+                let help = format!(
+                    "add `/// @custom:id {}` (freshly random) and commit it; an open position keeps its ID for life",
+                    fresh_id()
+                );
+                let msg = "missing `@custom:id <decimal id>`";
+                return Err(ctx.error(contract.name.span, msg, "position", Some(&help)));
+            }
+            [t] => position_id(ctx, t)?,
+            [_, t, ..] => {
+                let help = "a position has exactly one ID";
+                return Err(ctx.error(t.span, "repeated `@custom:id`", "second ID", Some(help)));
+            }
+        };
         let group_id = (ctx.tag(ctx.contract, "group"))
             .and_then(|t| t.content.parse::<U256>().ok())
             .ok_or_else(|| {
@@ -78,6 +104,7 @@ impl ContractSpec {
             None => vec![],
         };
         Ok(Self {
+            id,
             group_id,
             label: ctx.tag(ctx.contract, "label").map(|t| t.content),
             protocol: inherited("protocol").map(|(_, t)| t.content),
@@ -194,7 +221,7 @@ impl Ctx<'_> {
             .collect()
     }
 
-    fn tag(&self, item: impl Into<ItemId>, name: &str) -> Option<Tag> {
+    pub(crate) fn tag(&self, item: impl Into<ItemId>, name: &str) -> Option<Tag> {
         self.tags(item).into_iter().find(|t| t.name == name)
     }
 
@@ -271,6 +298,33 @@ impl Ctx<'_> {
             .as_address()
             .ok_or_else(|| self.error(span, format!("`{path}` is not an address"), "here", None))
     }
+}
+
+/// A nonzero decimal below 2^256, as the Caliber accepts it.
+fn position_id(ctx: &Ctx<'_>, tag: &Tag) -> R<U256> {
+    let digits = !tag.content.is_empty() && tag.content.bytes().all(|b| b.is_ascii_digit());
+    let id = digits.then(|| tag.content.parse::<U256>().ok()).flatten();
+    match id {
+        Some(id) if id.is_zero() => {
+            let help = format!(
+                "the Caliber rejects ID 0; use a fresh one, such as {}",
+                fresh_id()
+            );
+            Err(ctx.error(tag.span, "position ID 0 is reserved", "here", Some(&help)))
+        }
+        Some(id) => Ok(id),
+        None => Err(ctx.error(
+            tag.span,
+            format!("`{}` is not a position ID", tag.content),
+            "here",
+            Some("write one decimal number below 2^256"),
+        )),
+    }
+}
+
+/// A random nonzero 128-bit ID for the author to paste and commit. Only diagnostics call it.
+pub(crate) fn fresh_id() -> u128 {
+    rand::random::<u128>().max(1)
 }
 
 fn snake_case(name: &str) -> String {

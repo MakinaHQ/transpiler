@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Curve PYUSD/crvUSD
+/// @custom:id 82192343698835691382596586281665913315
 /// @custom:group 0
 /// @custom:label PYUSD/crvUSD
 contract PyusdCrvusd is

@@ -90,6 +90,7 @@ abstract contract Machine is
 {}
 
 /// @notice Royco Junior Tranche DMG (Makina DMG machine)
+/// @custom:id 335772134702432832947493967330354731301
 /// @custom:group 0
 /// @custom:label ROY-JT-DMG
 /// @custom:protocol royco-jt-dmg

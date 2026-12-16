@@ -31,6 +31,7 @@ IERC20 constant WETH = IERC20(0x4200000000000000000000000000000000000006);
 IERC20 constant USDC = IERC20(0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913);
 
 /// @notice WETH/USDC Aerodrome CL
+/// @custom:id 1
 /// @custom:group 0
 /// @custom:label weth_usdc
 contract WethUsdc is

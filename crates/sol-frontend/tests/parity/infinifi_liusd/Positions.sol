@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice InfiniFi liUSD 1-Week Lock
+/// @custom:id 2013457072841808719642938411712424809
 /// @custom:group 0
 /// @custom:label liUSD 1-Week
 contract Liusd1w is

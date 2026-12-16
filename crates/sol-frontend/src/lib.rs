@@ -28,15 +28,12 @@ use transpiler::core::{ir, validate::validate_program};
 pub(crate) type R<T> = miette::Result<T>;
 
 /// Lowers every concrete contract defined in `source` to one position each, in source order.
-/// Position IDs come from `lock`, a TOML map from contract name to decimal ID. Relative
-/// imports resolve from the importing file.
-pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
+/// Each position's ID is its contract's own `@custom:id`, unique within the program, which is
+/// one Caliber. Relative imports resolve from the importing file.
+pub fn lower(source: &Path) -> R<ir::Program> {
     let source = source
         .canonicalize()
         .map_err(|e| miette!("{}: {e}", source.display()))?;
-    let text = std::fs::read_to_string(lock).map_err(|e| miette!("{}: {e}", lock.display()))?;
-    let lock: BTreeMap<String, String> =
-        toml::from_str(&text).map_err(|e| miette!("{}: {e}", lock.display()))?;
 
     // Without a base path, relative imports resolve from the importing file's absolute path.
     let sess = Session::builder().with_stderr_emitter().build();
@@ -75,18 +72,32 @@ pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
         contracts.sort_by_key(|(_, c)| c.span.lo());
 
         let root = source.parent().unwrap();
-        let positions = contracts
+        let ctx = |id| ctx::Ctx::new(gcx, sm, root.into(), id);
+        for (id, c) in gcx.hir.contracts_enumerated() {
+            if contracts.iter().any(|&(p, _)| p == id) {
+                continue;
+            }
+            if let Some(t) = ctx(id).tag(id, "id") {
+                let msg = format!("`{}` is not a position, so it has no ID", c.name);
+                let help = "IDs are not inherited; put `@custom:id` on each concrete position";
+                return Err(ctx(id).error(t.span, msg, "here", Some(help)));
+            }
+        }
+        let positions: Vec<ir::Position> = contracts
             .iter()
-            .map(|&(id, _)| contract::lower(ctx::Ctx::new(gcx, sm, root.into(), id), &lock))
+            .map(|&(id, _)| contract::lower(ctx(id)))
             .collect::<R<_>>()?;
-        if let Some(extra) = lock
-            .keys()
-            .find(|k| !contracts.iter().any(|(_, c)| c.name.as_str() == k.as_str()))
-        {
-            return Err(miette!(
-                "positions.lock lists `{extra}`, which is not a contract in {}",
-                source.display()
-            ));
+        for (j, p) in positions.iter().enumerate() {
+            if let Some(i) = positions[..j].iter().position(|q| q.id == p.id) {
+                let ((_, a), (cj, b)) = (contracts[i], contracts[j]);
+                let msg = format!("`{}` has the same ID as `{}`", b.name, a.name);
+                let help = format!(
+                    "position IDs are unique within a Caliber; give the newer one a fresh ID, such as {}",
+                    natspec::fresh_id()
+                );
+                let span = ctx(cj).tag(cj, "id").unwrap().span;
+                return Err(ctx(cj).error(span, msg, "duplicate ID", Some(&help)));
+            }
         }
         Ok(ir::Program {
             tokens: BTreeMap::new(),

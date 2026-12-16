@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Morpho Vault Smokehouse USDC
+/// @custom:id 77590748279218246310796884579338401703
 /// @custom:group 0
 /// @custom:label Smokehouse USDC
 contract SmokehouseUsdc is

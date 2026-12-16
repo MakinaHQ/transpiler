@@ -21,11 +21,13 @@ IERC20 constant USDC = IERC20(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48);
 Id constant MARKET = Id.wrap(0xb323495f7e4148be5643a4ea4a8221eef163e4bccfdedc2a6f4696baacbc86cc);
 
 /// @notice Morpho wstETH collateral (market: 0xb323...86cc)
+/// @custom:id 102085800190891488320502506258850684527
 /// @custom:group 2
 /// @custom:label wstETH/USDC (0xb323...86cc)
 contract WstethUsdcCollateral is Machine, MorphoCollateral(MORPHO_BLUE, MARKET, WSTETH) {}
 
 /// @notice Morpho USDC debt (market: 0xb323...86cc)
+/// @custom:id 91290664943915222943338577479383966617
 /// @custom:group 2
 /// @custom:label wstETH/USDC (0xb323...86cc)
 contract WstethUsdcDebt is Machine, MorphoDebt(MORPHO_BLUE, MARKET, USDC) {}

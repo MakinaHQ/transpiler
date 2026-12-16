@@ -18,6 +18,7 @@ IERC20 constant USDC = IERC20(0xb88339CB7199b77E23DB6E890353E22632Ba630f);
 ICoreDepositWallet constant CORE_DEPOSIT_WALLET = ICoreDepositWallet(0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24);
 
 /// @notice Hyperliquid HyperCore account - USDC
+/// @custom:id 66015605233508286763273583096994837956009790970398684958299681922472331762925
 /// @custom:group 0
 /// @custom:label USDC
 /// @custom:protocol hyperliquid

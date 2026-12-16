@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Merkl Harvest
+/// @custom:id 777
 /// @custom:group 0
 /// @custom:label Merkl
 contract Merkl is Machine, MerklHarvest(IMerklDistributor(0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae)) {}

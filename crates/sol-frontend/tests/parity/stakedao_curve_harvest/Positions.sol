@@ -25,6 +25,7 @@ abstract contract Machine is
 {}
 
 /// @notice StakeDAO USDC/crvUSD Harvest
+/// @custom:id 778
 /// @custom:group 0
 /// @custom:label USDC/crvUSD
 /// @custom:protocol stakedao-curve

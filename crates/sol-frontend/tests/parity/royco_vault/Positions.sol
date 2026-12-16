@@ -50,6 +50,7 @@ abstract contract Machine is
 {}
 
 /// @notice Royco Senior Royco USDC (srRoyUSDC)
+/// @custom:id 280338549168961874788548616634684503310
 /// @custom:group 0
 /// @custom:label srRoyUSDC
 /// @custom:protocol royco-vault

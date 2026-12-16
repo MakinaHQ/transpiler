@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Midas mGlobal Redemption (async)
+/// @custom:id 107105013984227281719889157995306791019993505899505825798563134321379102701416
 /// @custom:group 0
 /// @custom:label mGlobal Redemption
 contract MglobalRedemption is

@@ -15,6 +15,7 @@ abstract contract Machine is
 {}
 
 /// @notice Morpho - 3F x Steakhouse USDC
+/// @custom:id 96567129604189436456058633741832530542476557427468719528395157170345880227191
 /// @custom:group 0
 /// @custom:label 3F-steakUSDC
 contract SteakUsdc is
