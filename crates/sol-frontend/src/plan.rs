@@ -28,7 +28,7 @@ pub(crate) struct SlotKey {
 
 /// An operand that still refers to pending calls.
 pub(crate) enum Op {
-    Lit(ir::Literal),
+    Lit(DynSolValue),
     Slot(SlotKey),
     Ret(usize),
     /// Word `offset` of a call's return, extracted through the caliber helper.
@@ -176,7 +176,7 @@ impl Plan {
                     selector: extract,
                     args: vec![
                         ir::Operand::Return(index[&(i, None)]),
-                        ir::Operand::Literal(ir::Literal::Scalar(word_index)),
+                        ir::Operand::Literal(word_index),
                     ],
                     value: None,
                     returns: Some(ty.clone()),

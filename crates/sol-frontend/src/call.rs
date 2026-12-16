@@ -10,7 +10,7 @@ use solar::sema::{
     ty::TyKind,
 };
 
-use crate::{R, expr::Val, function::FnLowerer, plan::PendingCall, types::literal_value};
+use crate::{R, expr::Val, function::FnLowerer, plan::PendingCall};
 
 impl<'g> FnLowerer<'_, 'g> {
     pub(crate) fn call(
@@ -51,7 +51,7 @@ impl<'g> FnLowerer<'_, 'g> {
         };
         ctx.check_tags(fid, &["selector"])?;
         let target = match self.expr(recv)? {
-            Val::Lit(l) => literal_value(&l).as_address(),
+            Val::Lit(l) => l.as_address(),
             _ => None,
         };
         let target = target.ok_or_else(|| {

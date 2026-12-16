@@ -8,7 +8,7 @@ use solar::{
 };
 use transpiler::types::{InputType, InstructionType};
 
-use crate::{R, ctx::Ctx, types::literal_value};
+use crate::{R, ctx::Ctx};
 
 /// NatSpec tags this frontend reads, per place. Any other `@custom:` tag is an error.
 pub(crate) const CONTRACT_TAGS: &[&str] = &[
@@ -298,8 +298,7 @@ impl Ctx<'_> {
             return Err(self.error(span, msg, "here", None));
         };
         let l = self.constant(vid, span)?;
-        literal_value(&l)
-            .as_address()
+        l.as_address()
             .ok_or_else(|| self.error(span, format!("`{path}` is not an address"), "here", None))
     }
 }

@@ -9,7 +9,7 @@ use transpiler::core::ir;
 
 use crate::function::{self, FnLowerer};
 use crate::natspec::{CONTRACT_TAGS, ContractSpec};
-use crate::{R, ctx::Ctx, expr::Val, types::literal_value};
+use crate::{R, ctx::Ctx, expr::Val};
 
 pub(crate) fn lower(mut ctx: Ctx<'_>) -> R<ir::Position> {
     // Every tag reader below takes a tag's first occurrence, so repeats are rejected first.
@@ -31,11 +31,14 @@ pub(crate) fn lower(mut ctx: Ctx<'_>) -> R<ir::Position> {
     };
     functions.sort_by_key(|&f| (std::cmp::Reverse(depth(f)), gcx.hir.function(f).span.lo()));
     let instructions = (functions.into_iter())
-        .map(|fid| function::lower(&ctx, &spec, fid, spec.id))
+        .map(|fid| function::lower(&ctx, &spec, fid))
         .collect::<R<_>>()?;
     Ok(ir::Position {
         id: spec.id,
         group_id: spec.group_id,
+        is_debt: spec.is_debt,
+        description: spec.description,
+        position_tokens: spec.position_tokens,
         instructions,
         location: None,
     })
@@ -45,7 +48,7 @@ pub(crate) fn lower(mut ctx: Ctx<'_>) -> R<ir::Position> {
 /// derived contract to its bases, then constructor bodies from the bases down. Like a YAML
 /// instruction's inputs, immutables are filled by the position itself and keep their
 /// declared integer type.
-fn bind_immutables(ctx: &Ctx<'_>) -> R<HashMap<VariableId, ir::Literal>> {
+fn bind_immutables(ctx: &Ctx<'_>) -> R<HashMap<VariableId, DynSolValue>> {
     let gcx = ctx.gcx;
     let bases = gcx.hir.contract(ctx.contract).linearized_bases;
     for &base in bases {
@@ -115,7 +118,7 @@ fn bind_immutables(ctx: &Ctx<'_>) -> R<HashMap<VariableId, ir::Literal>> {
                 return Err(ctx.reject(rhs.span, "an immutable computed at run time", help));
             };
             let ty = ctx.sol_type(gcx.type_of_item(vid.into()), gcx.hir.variable(vid).span)?;
-            let value = literal_value(&l);
+            let value = &l;
             let digits = match value {
                 DynSolValue::Uint(v, _) => Some(v.to_string()),
                 DynSolValue::Int(v, _) => Some(v.to_string()),
@@ -123,9 +126,8 @@ fn bind_immutables(ctx: &Ctx<'_>) -> R<HashMap<VariableId, ir::Literal>> {
             };
             let value =
                 (digits.and_then(|d| ty.coerce_str(&d).ok())).unwrap_or_else(|| value.clone());
-            lw.locals
-                .insert(vid, Val::Lit(ir::Literal::Input(value.clone())));
-            immutables.insert(vid, ir::Literal::Input(value));
+            lw.locals.insert(vid, Val::Lit(value.clone()));
+            immutables.insert(vid, value);
         }
     }
     Ok(immutables)

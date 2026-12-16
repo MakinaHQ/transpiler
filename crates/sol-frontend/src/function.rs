@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 
 use alloy_dyn_abi::DynSolType;
-use alloy_primitives::U256;
 use solar::sema::{
     hir::{self, ExprKind, FunctionId, StmtKind, VariableId},
     ty::TyKind,
@@ -14,7 +13,7 @@ use transpiler::{core::ir, meta_sol_types::MetaDynSolType};
 
 use crate::natspec::{ContractSpec, FunctionSpec, SlotSpec};
 use crate::plan::{Op, Plan, SlotKey};
-use crate::{R, ctx::Ctx, expr::Val, types::literal_value};
+use crate::{R, ctx::Ctx, expr::Val};
 
 /// Lowers one body: it owns the body's locals and the calls it plans, and reads the
 /// contract-wide context.
@@ -24,12 +23,7 @@ pub(crate) struct FnLowerer<'c, 'g> {
     pub(crate) plan: Plan,
 }
 
-pub(crate) fn lower(
-    ctx: &Ctx<'_>,
-    contract: &ContractSpec,
-    fid: FunctionId,
-    position_id: U256,
-) -> R<ir::Instruction> {
+pub(crate) fn lower(ctx: &Ctx<'_>, contract: &ContractSpec, fid: FunctionId) -> R<ir::Instruction> {
     let f = ctx.gcx.hir.function(fid);
     let spec = FunctionSpec::parse(ctx, fid, contract)?;
     if !f.modifiers.is_empty() {
@@ -71,7 +65,7 @@ pub(crate) fn lower(
     let (calls, resolve) = lw.plan.emit(ctx, index)?;
     let outputs = (outputs.into_iter())
         .map(|o| match (&o, resolve(&o)) {
-            (Op::Lit(l), _) => Ok(ir::Output::Literal(literal_value(l).clone())),
+            (Op::Lit(l), _) => Ok(ir::Output::Literal(l.clone())),
             (Op::Ret(_) | Op::Word { .. }, ir::Operand::Return(i)) => Ok(ir::Output::Return(i)),
             _ => {
                 let help = "return call results or constants";
@@ -86,16 +80,8 @@ pub(crate) fn lower(
         protocol: spec.protocol,
         name: spec.name,
         label: spec.label,
-        position_id,
-        group_id: contract.group_id,
-        is_debt: contract.is_debt,
         instruction_type: spec.kind,
         affected_tokens: spec.affected,
-        position_tokens: match accounting {
-            true => contract.position_tokens.clone(),
-            false => vec![],
-        },
-        description: contract.description.clone(),
         action: ir::Action {
             calls,
             outputs,
@@ -121,10 +107,6 @@ impl<'c, 'g> FnLowerer<'c, 'g> {
                         return Err(ctx.reject(s.span, "a local without a value", help));
                     };
                     let v = self.expr(init)?;
-                    // A named result keeps its return type even if unused, like a YAML `return:`.
-                    if let Val::Ret(i) = v {
-                        self.plan.calls[i].used = true;
-                    }
                     self.locals.insert(*id, v);
                 }
                 StmtKind::DeclMulti(ids, init) => {
@@ -133,7 +115,6 @@ impl<'c, 'g> FnLowerer<'c, 'g> {
                             "declare several locals only from a call that returns several values";
                         return Err(ctx.reject(s.span, "this declaration", help));
                     };
-                    self.plan.calls[call].used = true;
                     for (index, id) in ids.iter().enumerate() {
                         if let Some(id) = id {
                             self.locals.insert(*id, Val::ReturnValue { call, index });

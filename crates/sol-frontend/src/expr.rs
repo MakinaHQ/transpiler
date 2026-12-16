@@ -11,13 +11,12 @@ use solar::{
     ast::ElementaryType,
     interface::{Ident, Span},
 };
-use transpiler::core::ir;
 
 use crate::{R, function::FnLowerer, plan::SlotKey, types::same_word};
 
 #[derive(Clone)]
 pub(crate) enum Val<'g> {
-    Lit(ir::Literal),
+    Lit(DynSolValue),
     /// A parameter, or one field of a meta-type struct parameter.
     Slot(SlotKey),
     /// A meta-type struct parameter, by index; read through its fields.
@@ -82,7 +81,7 @@ impl<'g> FnLowerer<'_, 'g> {
         }
         if let Ok(c) = gcx.const_eval().eval_expr(e) {
             let v = ctx.const_value(c, gcx.type_of_expr(e.id), e.span)?;
-            return Ok(Val::Lit(ir::Literal::Scalar(v)));
+            return Ok(Val::Lit(v));
         }
         let (what, help) = match &e.kind {
             ExprKind::Binary(..) | ExprKind::Unary(..) => (
@@ -172,7 +171,7 @@ impl<'g> FnLowerer<'_, 'g> {
         }
         if let Ok(c) = gcx.const_eval().eval_expr(e) {
             let v = ctx.const_value(c, gcx.type_of_expr(e.id), e.span)?;
-            return Ok(Val::Lit(ir::Literal::Scalar(v)));
+            return Ok(Val::Lit(v));
         }
         Err(ctx.reject(
             e.span,
@@ -222,10 +221,7 @@ impl<'g> FnLowerer<'_, 'g> {
             TyKind::Elementary(ElementaryType::String)
         );
         Ok(match self.expr(a)? {
-            Val::Lit(ir::Literal::Input(v)) if string => Val::Lit(ir::Literal::Input(to_string(v))),
-            Val::Lit(ir::Literal::Scalar(v)) if string => {
-                Val::Lit(ir::Literal::Scalar(to_string(v)))
-            }
+            Val::Lit(v) if string => Val::Lit(to_string(v)),
             v => v,
         })
     }

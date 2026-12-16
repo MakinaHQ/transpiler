@@ -8,7 +8,6 @@ use solar::{
     interface::Span,
     sema::ty::{Ty, TyKind},
 };
-use transpiler::core::ir;
 
 use crate::{R, ctx::Ctx};
 
@@ -91,12 +90,6 @@ impl<'g> Ctx<'g> {
                 ));
             }
         })
-    }
-}
-
-pub(crate) fn literal_value(l: &ir::Literal) -> &DynSolValue {
-    match l {
-        ir::Literal::Input(v) | ir::Literal::Scalar(v) => v,
     }
 }
 

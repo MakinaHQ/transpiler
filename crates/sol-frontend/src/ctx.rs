@@ -3,13 +3,13 @@
 
 use std::{collections::HashMap, fmt::Display, path::PathBuf};
 
+use alloy_dyn_abi::DynSolValue;
 use alloy_primitives::Address;
 use miette::{LabeledSpan, NamedSource, miette};
 use solar::interface::{Span, source_map::FileName, source_map::SourceMap};
 use solar::sema::{hir, hir::CallArgsKind, hir::ContractId, hir::VariableId, ty::Gcx};
-use transpiler::core::ir;
 
-use crate::{R, types::literal_value};
+use crate::R;
 
 pub(crate) struct Ctx<'g> {
     pub(crate) gcx: Gcx<'g>,
@@ -17,7 +17,7 @@ pub(crate) struct Ctx<'g> {
     root: PathBuf,
     pub(crate) contract: ContractId,
     /// The contract's immutables, set from its constructor chain by `contract::lower`.
-    pub(crate) immutables: HashMap<VariableId, ir::Literal>,
+    pub(crate) immutables: HashMap<VariableId, DynSolValue>,
 }
 
 impl<'g> Ctx<'g> {
@@ -76,9 +76,8 @@ impl<'g> Ctx<'g> {
         }
     }
 
-    /// A constant or bound immutable. A constant of the position contract itself plays the
-    /// role of an instruction input, like an immutable; other constants are blueprint scalars.
-    pub(crate) fn constant(&self, id: VariableId, span: Span) -> R<ir::Literal> {
+    /// A constant or bound immutable.
+    pub(crate) fn constant(&self, id: VariableId, span: Span) -> R<DynSolValue> {
         if let Some(l) = self.immutables.get(&id) {
             return Ok(l.clone());
         }
@@ -89,11 +88,7 @@ impl<'g> Ctx<'g> {
                 let msg = format!("could not fold constant `{name}`: {e:?}");
                 self.error(span, msg, "here", None)
             })?;
-            let v = self.const_value(c, Some(self.gcx.type_of_item(id.into())), span)?;
-            return Ok(match var.contract == Some(self.contract) {
-                true => ir::Literal::Input(v),
-                false => ir::Literal::Scalar(v),
-            });
+            return self.const_value(c, Some(self.gcx.type_of_item(id.into())), span);
         }
         if var.is_immutable() {
             return Err(self.error(
@@ -116,7 +111,7 @@ impl<'g> Ctx<'g> {
             if self.gcx.hir.variable(id).name?.as_str() != name {
                 return None;
             }
-            literal_value(l).as_address()
+            l.as_address()
         })
     }
 }
