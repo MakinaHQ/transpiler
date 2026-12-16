@@ -15,17 +15,18 @@ use regex::Regex;
 use saphyr::{LoadableYamlNode, MarkedYaml, Marker};
 use saphyr_parser::Span;
 
-use crate::{
-    core::ir::SourceLocation,
-    core::parser::{
-        YamlInclude,
-        common::{ErrorSpan, Marked, Parser},
-        helpers,
-        positions::types::{InstructionTemplate, InstructionTemplateEnum},
-        sol_types::{self, YamlSolValue},
-    },
+use transpiler_core::{
+    ir::SourceLocation,
     token_list::{TokenInfo, TokenList},
     types::InstructionType,
+};
+
+use crate::{
+    YamlInclude,
+    common::{ErrorSpan, Marked, Parser},
+    helpers,
+    positions::types::{InstructionTemplate, InstructionTemplateEnum},
+    sol_types::{self, YamlSolValue},
 };
 
 use super::types::{Instruction, InstructionDefinition, Position, Root, SolValue};
@@ -857,7 +858,8 @@ mod tests {
 
     #[test]
     fn test_process_blueprint_path() {
-        let parser = PositionParser::new(PathBuf::from("test_data/caliber.yaml"), None).unwrap();
+        let parser =
+            PositionParser::new(PathBuf::from("../../test_data/caliber.yaml"), None).unwrap();
 
         let root = parser.parse().unwrap();
 
@@ -867,7 +869,7 @@ mod tests {
     #[test]
     fn test_position_vars() {
         let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_with_position_vars.yaml"),
+            PathBuf::from("../../test_data/caliber_with_position_vars.yaml"),
             None,
         )
         .unwrap();
@@ -946,7 +948,7 @@ mod tests {
     fn test_position_vars_isolation() {
         // This test ensures position vars don't leak between positions
         let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_with_position_vars.yaml"),
+            PathBuf::from("../../test_data/caliber_with_position_vars.yaml"),
             None,
         )
         .unwrap();
@@ -977,8 +979,8 @@ mod tests {
     fn test_position_vars_with_token_list() {
         // Test that position vars can reference token_list variables
         let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_with_token_list_vars.yaml"),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
+            PathBuf::from("../../test_data/caliber_with_token_list_vars.yaml"),
+            Some(PathBuf::from("../../test_data/token_lists/test.json")),
         )
         .unwrap();
 
@@ -1029,7 +1031,7 @@ mod tests {
     #[test]
     fn test_numeric_position_vars() {
         let parser = PositionParser::new(
-            PathBuf::from("test_data/caliber_with_numeric_position_vars.yaml"),
+            PathBuf::from("../../test_data/caliber_with_numeric_position_vars.yaml"),
             None,
         )
         .unwrap();

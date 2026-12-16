@@ -6,7 +6,9 @@ use alloy::{
     primitives::{Address, Selector},
 };
 
-use crate::{core::parser::sol_types::YamlSolValue, meta_sol_types::MetaDynSolType};
+use transpiler_core::meta_sol_types::MetaDynSolType;
+
+use crate::sol_types::YamlSolValue;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlueprintValue {

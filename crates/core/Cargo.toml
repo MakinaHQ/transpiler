@@ -1,0 +1,19 @@
+[package]
+name = "transpiler-core"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Makina program IR, validation, weiroll codegen and rootfile types"
+
+[dependencies]
+alloy = { workspace = true, features = ["dyn-abi", "eip712", "serde", "sol-types"] }
+alloy-chains.workspace = true
+eyre.workspace = true
+miette.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_repr.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+weiroll.workspace = true

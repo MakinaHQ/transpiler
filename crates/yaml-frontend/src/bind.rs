@@ -4,19 +4,18 @@ use std::path::{Path, PathBuf};
 
 use alloy::primitives::Address;
 
-use crate::{
-    core::{
-        ir,
-        parser::{
-            blueprint::{
-                Blueprint, BlueprintAction, BlueprintInputType, BlueprintParameter,
-                BlueprintParser, BlueprintReservedSlot, BlueprintTarget,
-            },
-            positions::types::{Instruction, InstructionDefinition, Position, SolValue},
-        },
-    },
+use transpiler_core::{
+    ir,
     token_list::TokenInfo,
     types::{InputType, MetaTypeData},
+};
+
+use crate::{
+    blueprint::{
+        Blueprint, BlueprintAction, BlueprintInputType, BlueprintParameter, BlueprintParser,
+        BlueprintReservedSlot, BlueprintTarget,
+    },
+    positions::types::{Instruction, InstructionDefinition, Position, SolValue},
 };
 
 /// Binds every instruction of `positions` to its blueprint. Each blueprint is loaded once
@@ -327,12 +326,15 @@ fn bind_slots(
 mod test {
     use std::str::FromStr;
 
-    use crate::{
-        core::codegen::{codegen, lower_program},
-        core::parser::blueprint::BlueprintInput,
-        core::parser::positions::parser::PositionParser,
-        core::parser::positions::types::{InstructionDefinition, SolValue},
+    use transpiler_core::{
+        codegen::{codegen, lower_program},
         types::{InputSlotType, InputType, InstructionType, NamedMakinaInstruction, Rootfile},
+    };
+
+    use crate::{
+        blueprint::BlueprintInput,
+        positions::parser::PositionParser,
+        positions::types::{InstructionDefinition, SolValue},
     };
     use alloy::{
         dyn_abi::{DynSolType, DynSolValue},
@@ -378,7 +380,7 @@ mod test {
         ] {
             let dest = dir.join(file);
             fs::create_dir_all(dest.parent().unwrap()).unwrap();
-            fs::copy(Path::new("test_data").join(file), dest).unwrap();
+            fs::copy(Path::new("../../test_data").join(file), dest).unwrap();
         }
         let mut parsed =
             PositionParser::new(dir.join(caliber), Some(dir.join("token_lists/test.json")))
@@ -461,8 +463,8 @@ mod test {
     #[test]
     fn drops_unconsumed_return_types() {
         let position = &PositionParser::new(
-            "test_data/caliber_with_token_list_vars.yaml".into(),
-            Some("test_data/token_lists/test.json".into()),
+            "../../test_data/caliber_with_token_list_vars.yaml".into(),
+            Some("../../test_data/token_lists/test.json".into()),
         )
         .unwrap()
         .parse()
@@ -486,12 +488,12 @@ mod test {
 
     #[test]
     fn rejects_amount_input_type_when_instruction_token_is_unresolved() {
-        let blueprint = BlueprintParser::new("test_data/blueprints/deposit.yaml")
+        let blueprint = BlueprintParser::new("../../test_data/blueprints/deposit.yaml")
             .unwrap()
             .parse()
             .unwrap();
         let definition = InstructionDefinition {
-            blueprint_path: "test_data/blueprints/deposit.yaml".into(),
+            blueprint_path: "../../test_data/blueprints/deposit.yaml".into(),
             name: "deposit".into(),
             label: "weth".into(),
             override_name: None,
@@ -508,7 +510,7 @@ mod test {
 
     #[test]
     fn rejects_unbindable_instructions() {
-        let mut blueprint = BlueprintParser::new("test_data/blueprints/deposit.yaml")
+        let mut blueprint = BlueprintParser::new("../../test_data/blueprints/deposit.yaml")
             .unwrap()
             .parse()
             .unwrap();
@@ -528,7 +530,7 @@ mod test {
                 affected_tokens: vec![],
                 instruction_type: InstructionType::Management,
                 definition: InstructionDefinition {
-                    blueprint_path: "test_data/blueprints/deposit.yaml".into(),
+                    blueprint_path: "../../test_data/blueprints/deposit.yaml".into(),
                     name: "deposit".into(),
                     label: "weth".into(),
                     override_name: None,
@@ -667,7 +669,7 @@ mod test {
             affected_tokens: affected_tokens.clone(),
             instruction_type: InstructionType::Management,
             definition: InstructionDefinition {
-                blueprint_path: "test_data/blueprints/deposit.yaml".parse().unwrap(),
+                blueprint_path: "../../test_data/blueprints/deposit.yaml".parse().unwrap(),
                 label: "weth".into(),
                 name: "deposit".into(),
                 override_name: None,
@@ -791,7 +793,7 @@ mod test {
                 affected_tokens: vec![],
                 instruction_type: InstructionType::Management,
                 definition: InstructionDefinition {
-                    blueprint_path: "test_data/blueprints/native.yaml".into(),
+                    blueprint_path: "../../test_data/blueprints/native.yaml".into(),
                     label: "eth".into(),
                     name: "wrap_and_top_up".into(),
                     override_name: None,
@@ -857,7 +859,7 @@ mod test {
                 label: "weth".into(),
                 override_name: Some("balance".into()),
                 name: "account".into(),
-                blueprint_path: "test_data/blueprints/account.yaml".parse().unwrap(),
+                blueprint_path: "../../test_data/blueprints/account.yaml".parse().unwrap(),
             },
         };
 
@@ -944,7 +946,7 @@ mod test {
                 label: "weth".into(),
                 override_name: None,
                 name: "account".into(),
-                blueprint_path: "test_data/blueprints/account.yaml".parse().unwrap(),
+                blueprint_path: "../../test_data/blueprints/account.yaml".parse().unwrap(),
             },
         };
 
@@ -968,7 +970,7 @@ mod test {
             affected_tokens: vec![address!("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2")],
             instruction_type: InstructionType::Management,
             definition: InstructionDefinition {
-                blueprint_path: "test_data/blueprints/deposit.yaml".parse().unwrap(),
+                blueprint_path: "../../test_data/blueprints/deposit.yaml".parse().unwrap(),
                 label: "weth".into(),
                 name: "deposit".into(),
                 override_name: None,

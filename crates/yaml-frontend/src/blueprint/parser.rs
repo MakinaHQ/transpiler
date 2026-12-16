@@ -13,18 +13,17 @@ use miette::{NamedSource, miette};
 use regex::Regex;
 use saphyr::{LoadableYamlNode, MarkedYaml};
 
+use transpiler_core::meta_sol_types::MetaDynSolType;
+
 use crate::{
-    core::parser::{
-        blueprint::{
-            Blueprint, BlueprintAction, BlueprintCall, BlueprintInput, BlueprintInputSlot,
-            BlueprintInputType, BlueprintParameter, BlueprintReservedSlot, BlueprintReturn,
-            BlueprintTarget, BlueprintValue, types::BlueprintTemplate,
-        },
-        common::{Marked, Parser},
-        helpers,
-        sol_types::{YamlSolValue, parse_sol_value_marked},
+    blueprint::{
+        Blueprint, BlueprintAction, BlueprintCall, BlueprintInput, BlueprintInputSlot,
+        BlueprintInputType, BlueprintParameter, BlueprintReservedSlot, BlueprintReturn,
+        BlueprintTarget, BlueprintValue, types::BlueprintTemplate,
     },
-    meta_sol_types::MetaDynSolType,
+    common::{Marked, Parser},
+    helpers,
+    sol_types::{YamlSolValue, parse_sol_value_marked},
 };
 
 pub struct BlueprintParser {
@@ -786,7 +785,7 @@ impl Parser for BlueprintParser {
 mod tests {
     use regex::Regex;
 
-    use crate::core::parser::blueprint::BlueprintInputType;
+    use crate::blueprint::BlueprintInputType;
 
     use super::BlueprintParser;
 
@@ -821,7 +820,7 @@ actions:
 
     #[test]
     fn test_smoke() {
-        let parser = BlueprintParser::new("test_data/blueprints/account.yaml").unwrap();
+        let parser = BlueprintParser::new("../../test_data/blueprints/account.yaml").unwrap();
 
         parser.parse().unwrap();
     }

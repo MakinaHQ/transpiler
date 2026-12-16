@@ -12,6 +12,8 @@ The transpiler processes:
 
 The compilation pipeline parses YAML DSL files, resolves blueprint includes, and generates TOML rootfiles with bytecode and metadata.
 
+The code is split into workspace crates: `crates/yaml-frontend` parses the YAML DSL into a program IR, `crates/core` validates the IR and lowers it to weiroll commands and rootfiles, and `crates/cli` is the `transpiler` command-line tool.
+
 ## Usage
 
 Compile a YAML instruction file to a rootfile:

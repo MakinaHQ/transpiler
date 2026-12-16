@@ -56,21 +56,30 @@ cargo run -p transpiler -- -t token_list.json inspect ir -i input.yaml
 
 ### Architecture
 
+The workspace has four crates:
+
+- `crates/core` (package `transpiler-core`) - frontend-agnostic IR, validation, weiroll codegen, rootfile types, merkle tree and token list. Doesn't depend on YAML or CLI crates.
+- `crates/yaml-frontend` (package `yaml-frontend`) - the YAML DSL frontend; depends on core.
+- `crates/cli` (package `transpiler`, binary `transpiler`) - clap CLI and rootfile TOML writing; depends on core and yaml-frontend. This is the package `dist` releases.
+- `crates/weiroll` - the vendored weiroll planner.
+
 The transpiler has a three-stage pipeline:
 
-1. **Parsing** (`src/core/parser/`) - Parses YAML position files, resolves `!include` directives, and validates Solidity types
-2. **Binding** (`src/core/parser/bind.rs`) - Binds parsed positions to their blueprints, producing the frontend-agnostic `ir::Program`; `src/core/codegen.rs` then lowers it to MakinaInstructions using weiroll's Planner
-3. **Output** (`src/merkletree.rs`) - Builds merkle tree from instructions and generates formatted TOML rootfile
+1. **Parsing** (`crates/yaml-frontend/src/`) - Parses YAML position files, resolves `!include` directives, and validates Solidity types
+2. **Binding** (`crates/yaml-frontend/src/bind.rs`) - Binds parsed positions to their blueprints, producing the frontend-agnostic `ir::Program`; `crates/core/src/codegen.rs` then lowers it to MakinaInstructions using weiroll's Planner
+3. **Output** (`crates/core/src/merkletree.rs`, `crates/cli/src/lib.rs`) - Builds merkle tree from instructions and generates formatted TOML rootfile
+
+Tests live with the code they test and run from their crate's directory, so they reach fixtures as `../../test_data/...`.
 
 ### Key Modules
 
-- `src/cli.rs` - CLI with three subcommands: `transpile`, `root`, `inspect` (`inspect ir`)
-- `src/core/parser/frontend.rs` - `program_from_yaml`: parses a caliber file, loads each blueprint once and returns a bound, validated `ir::Program` for `codegen::lower_program`
-- `src/core/parser/positions/parser.rs` - Main YAML parser for position definitions
-- `src/core/parser/blueprint/parser.rs` - Blueprint template resolution
-- `src/core/parser/sol_types.rs` - Solidity type parsing via alloy's DynSolType
-- `src/types.rs` - Core types: MakinaInstruction, Rootfile, InputSlotType, InstructionType
-- `src/token_list.rs` - Token metadata management
+- `crates/cli/src/cli.rs` - CLI with three subcommands: `transpile`, `root`, `inspect` (`inspect ir`)
+- `crates/yaml-frontend/src/frontend.rs` - `program_from_yaml`: parses a caliber file, loads each blueprint once and returns a bound, validated `ir::Program` for `codegen::lower_program`
+- `crates/yaml-frontend/src/positions/parser.rs` - Main YAML parser for position definitions
+- `crates/yaml-frontend/src/blueprint/parser.rs` - Blueprint template resolution
+- `crates/yaml-frontend/src/sol_types.rs` - Solidity type parsing via alloy's DynSolType
+- `crates/core/src/types.rs` - Core types: MakinaInstruction, Rootfile, InputSlotType, InstructionType
+- `crates/core/src/token_list.rs` - Token metadata management
 
 ## DSL Structure
 

@@ -1,21 +1,15 @@
 pub mod cli;
-pub mod core;
 pub mod errors;
-pub mod merkletree;
-pub mod meta_sol_types;
-pub mod token_list;
-pub mod types;
 
-use core::codegen::lower_program;
-use core::{ir, parser::frontend::program_from_yaml};
 use std::path::{Path, PathBuf};
 
 use eyre::eyre;
 use miette::miette;
+use transpiler_core::{codegen::lower_program, ir, types::Rootfile};
+use yaml_frontend::frontend::program_from_yaml;
 
 use crate::cli::{Command, InspectTarget};
 use crate::errors::Result;
-use crate::types::Rootfile;
 
 pub fn run(cli: &cli::Cli) -> miette::Result<()> {
     match cli.command() {
@@ -158,18 +152,18 @@ mod tests {
     };
     use clap::Parser;
 
-    use crate::{
-        cli::Cli,
-        core::ir::{Operand, Output},
-        frontend, read_rootfile, rootfile_toml, run,
+    use transpiler_core::{
+        ir::{Operand, Output},
         types::{InputType, InstructionType},
     };
+
+    use crate::{cli::Cli, frontend, read_rootfile, rootfile_toml, run};
 
     fn ir_cli(input: &str, output: &std::path::Path) -> Cli {
         Cli::try_parse_from([
             "transpiler",
             "-t",
-            "test_data/token_lists/test.json",
+            "../../test_data/token_lists/test.json",
             "-o",
             output.to_str().unwrap(),
             "inspect",
@@ -184,7 +178,7 @@ mod tests {
     fn ir_dumps_the_validated_program_without_lowering() {
         let out =
             std::env::temp_dir().join(format!("transpiler-ir-test-{}.toml", std::process::id()));
-        let cli = ir_cli("test_data/caliber_with_token_list_vars.yaml", &out);
+        let cli = ir_cli("../../test_data/caliber_with_token_list_vars.yaml", &out);
         run(&cli).unwrap();
         assert!(!out.exists());
 
@@ -201,7 +195,7 @@ mod tests {
         );
         assert_eq!(
             format!("{:?}", program.positions[1].location.as_ref().unwrap()),
-            "test_data/caliber_with_token_list_vars.yaml"
+            "../../test_data/caliber_with_token_list_vars.yaml"
         );
 
         assert_eq!(
@@ -224,7 +218,7 @@ mod tests {
         );
         assert_eq!(account.action.outputs[0], Output::Return(0));
 
-        let err = run(&ir_cli("test_data/caliber_invalid_tag.yaml", &out));
+        let err = run(&ir_cli("../../test_data/caliber_invalid_tag.yaml", &out));
         assert!(err.is_err());
         assert!(!out.exists());
     }
@@ -250,9 +244,11 @@ mod tests {
     #[test]
     fn rootfile_toml_matches_golden_file() {
         let golden =
-            fs::read_to_string("test_data/caliber_with_token_list_vars.rootfile.toml").unwrap();
+            fs::read_to_string("../../test_data/caliber_with_token_list_vars.rootfile.toml")
+                .unwrap();
         let rootfile =
-            read_rootfile("test_data/caliber_with_token_list_vars.rootfile.toml".as_ref()).unwrap();
+            read_rootfile("../../test_data/caliber_with_token_list_vars.rootfile.toml".as_ref())
+                .unwrap();
 
         assert_eq!(rootfile_toml(&rootfile).unwrap(), golden);
     }
