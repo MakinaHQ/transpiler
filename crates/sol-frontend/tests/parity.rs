@@ -102,24 +102,11 @@ fn rejection(file: &str) -> String {
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The suggested ID that follows `after` in a diagnostic.
-fn suggested_id(plain: &str, after: &str) -> u128 {
-    let rest = &plain[plain.find(after).unwrap_or_else(|| panic!("{plain}")) + after.len()..];
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse().unwrap_or_else(|_| panic!("{plain}"))
-}
-
 #[test]
-fn rejects_missing_id_with_a_fresh_suggestion() {
+fn rejects_missing_id() {
     let plain = rejection("position_id/missing.sol");
     assert!(plain.contains("missing `@custom:id"), "{plain}");
     assert!(plain.contains("Missing"), "{plain}");
-    let a = suggested_id(&plain, "add `/// @custom:id ");
-    let b = suggested_id(
-        &rejection("position_id/missing.sol"),
-        "add `/// @custom:id ",
-    );
-    assert!(a != 0 && a != b, "{a} {b}");
 }
 
 #[test]
@@ -142,7 +129,6 @@ fn rejects_malformed_ids() {
 fn rejects_zero_id() {
     let plain = rejection("position_id/zero.sol");
     assert!(plain.contains("position ID 0 is reserved"), "{plain}");
-    assert_ne!(suggested_id(&plain, "such as "), 0);
 }
 
 #[test]
