@@ -91,10 +91,7 @@ pub fn lower(source: &Path) -> R<ir::Program> {
             if let Some(i) = positions[..j].iter().position(|q| q.id == p.id) {
                 let ((_, a), (cj, b)) = (contracts[i], contracts[j]);
                 let msg = format!("`{}` has the same ID as `{}`", b.name, a.name);
-                let help = format!(
-                    "position IDs are unique within a Caliber; give the newer one a fresh ID, such as {}",
-                    natspec::fresh_id()
-                );
+                let help = "position IDs must be unique within a Caliber".to_string();
                 let span = ctx(cj).tag(cj, "id").unwrap().span;
                 return Err(ctx(cj).error(span, msg, "duplicate ID", Some(&help)));
             }

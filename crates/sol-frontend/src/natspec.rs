@@ -80,10 +80,7 @@ impl ContractSpec {
             .collect();
         let id = match &ids[..] {
             [] => {
-                let help = format!(
-                    "add `/// @custom:id {}` (freshly random) and commit it; an open position keeps its ID for life",
-                    fresh_id()
-                );
+                let help = "every position needs a unique position ID".to_string();
                 let msg = "missing `@custom:id <decimal id>`";
                 return Err(ctx.error(contract.name.span, msg, "position", Some(&help)));
             }
@@ -306,10 +303,7 @@ fn position_id(ctx: &Ctx<'_>, tag: &Tag) -> R<U256> {
     let id = digits.then(|| tag.content.parse::<U256>().ok()).flatten();
     match id {
         Some(id) if id.is_zero() => {
-            let help = format!(
-                "the Caliber rejects ID 0; use a fresh one, such as {}",
-                fresh_id()
-            );
+            let help = "the Caliber rejects ID 0; use a fresh one".to_string();
             Err(ctx.error(tag.span, "position ID 0 is reserved", "here", Some(&help)))
         }
         Some(id) => Ok(id),
@@ -320,11 +314,6 @@ fn position_id(ctx: &Ctx<'_>, tag: &Tag) -> R<U256> {
             Some("write one decimal number below 2^256"),
         )),
     }
-}
-
-/// A random nonzero 128-bit ID for the author to paste and commit. Only diagnostics call it.
-pub(crate) fn fresh_id() -> u128 {
-    rand::random::<u128>().max(1)
 }
 
 fn snake_case(name: &str) -> String {
