@@ -15,7 +15,8 @@ use weiroll::{
 use crate::{
     core::{ir, validate::validate_program},
     types::{
-        InputSlotType, MakinaInstruction, NamedMakinaInstruction, Rootfile, RootfileInputSlot,
+        InputSlotType, InstructionType, MakinaInstruction, NamedMakinaInstruction, Rootfile,
+        RootfileInputSlot,
     },
 };
 
@@ -28,15 +29,22 @@ pub fn lower_program(program: &ir::Program) -> miette::Result<Rootfile> {
     let instructions = program
         .positions
         .iter()
-        .flat_map(|position| &position.instructions)
-        .map(lower_instruction)
+        .flat_map(|position| {
+            position
+                .instructions
+                .iter()
+                .map(move |inst| lower_instruction(position, inst))
+        })
         .collect::<miette::Result<Vec<_>>>()?;
     Ok(Rootfile::from(instructions).with_tokens(program.tokens.clone()))
 }
 
-fn lower_instruction(inst: &ir::Instruction) -> miette::Result<NamedMakinaInstruction> {
+fn lower_instruction(
+    position: &ir::Position,
+    inst: &ir::Instruction,
+) -> miette::Result<NamedMakinaInstruction> {
     Ok(NamedMakinaInstruction {
-        inner: codegen(inst).wrap_err_with(|| {
+        inner: codegen(position, inst).wrap_err_with(|| {
             format!(
                 "could not lower instruction (protocol \"{}\", action \"{}\", label \"{}\")",
                 inst.protocol, inst.name, inst.label
@@ -48,7 +56,10 @@ fn lower_instruction(inst: &ir::Instruction) -> miette::Result<NamedMakinaInstru
     })
 }
 
-pub fn codegen(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
+pub fn codegen(
+    position: &ir::Position,
+    inst: &ir::Instruction,
+) -> miette::Result<MakinaInstruction> {
     let action = &inst.action;
 
     let mut planner = Planner::default();
@@ -113,13 +124,17 @@ pub fn codegen(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
     let bitmap = generate_bitmap(&state, &checked_slots);
 
     Ok(MakinaInstruction {
-        position_id: inst.position_id,
-        description: inst.description.clone(),
-        is_debt: inst.is_debt,
-        group_id: inst.group_id,
+        position_id: position.id,
+        description: position.description.clone(),
+        is_debt: position.is_debt,
+        group_id: position.group_id,
         instruction_type: inst.instruction_type,
         affected_tokens: inst.affected_tokens.clone(),
-        position_tokens: inst.position_tokens.clone(),
+        position_tokens: if inst.instruction_type == InstructionType::Accounting {
+            position.position_tokens.clone()
+        } else {
+            Vec::new()
+        },
         commands: commands.iter().map(|c| FixedBytes::from_slice(c)).collect(),
         state,
         bitmap,
@@ -357,7 +372,7 @@ mod test {
 
     use crate::{
         core::{codegen::codegen, ir},
-        types::InstructionType,
+        types::{InstructionType, MakinaInstruction},
     };
 
     fn call(args: Vec<ir::Operand>) -> ir::Call {
@@ -379,13 +394,8 @@ mod test {
             protocol: "p".into(),
             name: "a".into(),
             label: "l".into(),
-            position_id: U256::ZERO,
-            group_id: U256::ZERO,
-            is_debt: false,
             instruction_type: InstructionType::Management,
             affected_tokens: vec![],
-            position_tokens: vec![],
-            description: None,
             action: ir::Action {
                 calls,
                 outputs: vec![],
@@ -400,8 +410,21 @@ mod test {
         }
     }
 
+    fn lower(inst: &ir::Instruction) -> miette::Result<MakinaInstruction> {
+        let position = ir::Position {
+            id: U256::ZERO,
+            group_id: U256::ZERO,
+            is_debt: false,
+            description: None,
+            position_tokens: vec![],
+            instructions: vec![],
+            location: None,
+        };
+        codegen(&position, inst)
+    }
+
     fn err(inst: &ir::Instruction) -> String {
-        codegen(inst).unwrap_err().to_string()
+        lower(inst).unwrap_err().to_string()
     }
 
     #[test]
@@ -409,7 +432,7 @@ mod test {
         let ret = ir::Operand::Return;
         let mut inst = instruction(vec![call(vec![]), call(vec![ret(0), ir::Operand::Slot(0)])]);
         inst.action.outputs = vec![ir::Output::Return(1)];
-        assert_eq!(codegen(&inst).unwrap().commands.len(), 2);
+        assert_eq!(lower(&inst).unwrap().commands.len(), 2);
 
         inst.action.outputs = vec![ir::Output::Return(2)];
         assert!(err(&inst).contains("output return 2 is out of range (2 calls)"));
@@ -434,7 +457,7 @@ mod test {
     fn rejects_calls_beyond_command_width() {
         let args = |n: u64| (0..n).map(literal).collect::<Vec<_>>();
         assert_eq!(
-            codegen(&instruction(vec![call(args(32))]))
+            lower(&instruction(vec![call(args(32))]))
                 .unwrap()
                 .commands
                 .len(),
@@ -446,16 +469,16 @@ mod test {
             )
         );
         let array = |n| ir::Operand::Array(args(n));
-        assert!(codegen(&instruction(vec![call(vec![array(29)])])).is_ok());
+        assert!(lower(&instruction(vec![call(vec![array(29)])])).is_ok());
         let fixed = ir::Operand::FixedArray(args(32));
-        assert!(codegen(&instruction(vec![call(vec![fixed])])).is_ok());
+        assert!(lower(&instruction(vec![call(vec![fixed])])).is_ok());
         let tuple = |n: u64| {
             let bytes = DynSolValue::Bytes(vec![1, 2, 3]);
             let mut members = vec![ir::Operand::Literal(bytes)];
             members.extend(args(n - 1));
             ir::Operand::Tuple(members)
         };
-        assert!(codegen(&instruction(vec![call(vec![tuple(30)])])).is_ok());
+        assert!(lower(&instruction(vec![call(vec![tuple(30)])])).is_ok());
         assert!(err(&instruction(vec![call(vec![tuple(31)])])).contains("needs 33"));
         assert!(err(&instruction(vec![call(vec![array(30)])])).contains("needs 33"));
     }
@@ -469,7 +492,7 @@ mod test {
                 .map(|chunk| call(chunk.iter().copied().map(literal).collect()));
             let mut inst = instruction(calls.collect());
             inst.action.outputs = vec![ir::Output::Literal(DynSolValue::Uint(U256::MAX, 256))];
-            codegen(&inst)
+            lower(&inst)
         };
 
         let full = planned(126).unwrap();

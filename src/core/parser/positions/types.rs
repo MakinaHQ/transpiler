@@ -32,6 +32,8 @@ pub struct SolValue {
 pub struct Position {
     pub id: U256,
     pub group_id: U256,
+    /// Shared by every instruction; the YAML states it on each and they must agree.
+    pub is_debt: bool,
     pub position_tokens: Vec<Address>,
     pub description: Option<String>,
     pub instructions: Vec<Instruction>,
@@ -41,7 +43,6 @@ pub struct Position {
 #[derive(Debug)]
 pub struct Instruction {
     pub description: Option<String>,
-    pub is_debt: bool,
     pub instruction_type: InstructionType,
     pub affected_tokens: Vec<Address>,
     pub definition: InstructionDefinition,

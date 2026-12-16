@@ -16,16 +16,42 @@ pub fn validate_program(program: &ir::Program) -> miette::Result<()> {
             .filter(|inst| inst.instruction_type == InstructionType::Accounting)
             .count();
         if accounting > 1 {
-            let msg = format!(
-                "position must have at most one accounting instruction, found {accounting}"
-            );
-            return Err(match &position.location {
-                Some(location) => location.error(msg).into(),
-                None => miette!("positions[{index}] (id {}): {msg}", position.id),
-            });
+            return Err(position_error(
+                index,
+                position,
+                format!(
+                    "position must have at most one accounting instruction, found {accounting}"
+                ),
+            ));
+        }
+
+        // `manageFlashLoan` reverts with `InvalidDebtFlag` for a debt position, so such an
+        // instruction could never run.
+        if position.is_debt
+            && let Some(inst) = position
+                .instructions
+                .iter()
+                .find(|inst| inst.instruction_type == InstructionType::FlashloanManagement)
+        {
+            return Err(position_error(
+                index,
+                position,
+                format!(
+                    "debt position cannot have a flashloan management instruction \
+                     (protocol \"{}\", action \"{}\", label \"{}\")",
+                    inst.protocol, inst.name, inst.label
+                ),
+            ));
         }
     }
     check_unique_keys(program)
+}
+
+fn position_error(index: usize, position: &ir::Position, msg: String) -> miette::Report {
+    match &position.location {
+        Some(location) => location.error(msg).into(),
+        None => miette!("positions[{index}] (id {}): {msg}", position.id),
+    }
 }
 
 /// The rootfile is keyed by `(protocol, action name, label)`, so two instructions with the
@@ -104,6 +130,54 @@ mod test {
         mixed.positions[0].instructions[2].instruction_type = InstructionType::Harvest;
         mixed.positions[0].instructions[2].definition.label = "weth2".into();
         assert_eq!(compile(&mixed).unwrap(), 3);
+    }
+
+    #[test]
+    fn rejects_mixed_debt_flags_in_a_position() {
+        let error = PositionParser::new(PathBuf::from("test_data/caliber_mixed_debt.yaml"), None)
+            .unwrap()
+            .parse()
+            .unwrap_err()
+            .downcast::<ParserError>()
+            .unwrap();
+        assert_eq!(
+            error.msg(),
+            "instructions of a position must agree on is_debt"
+        );
+    }
+
+    #[test]
+    fn rejects_flashloan_instructions_in_debt_positions() {
+        let root = parse("caliber_with_token_list_vars.yaml");
+        let mut program = bind_program(&root.positions, &root.tokens).unwrap();
+        program.positions[0].is_debt = true;
+        let debt: Vec<_> = lower_program(&program)
+            .unwrap()
+            .all_instructions()
+            .into_iter()
+            .map(|inst| (inst.token_name, inst.inner.is_debt))
+            .collect();
+        assert_eq!(
+            debt,
+            [
+                ("deth", false),
+                ("dusd", true),
+                ("deth", false),
+                ("dusd", true)
+            ]
+            .map(|(label, is_debt)| (label.to_string(), is_debt))
+        );
+
+        program.positions[0].instructions[0].instruction_type =
+            InstructionType::FlashloanManagement;
+        let lowered = lower_program(&program).map(|rootfile| rootfile.all_instructions().len());
+        assert!(located_error(lowered).contains(
+            "debt position cannot have a flashloan management instruction \
+             (protocol \"aavev3\", action \"deposit\", label \"dusd\")"
+        ));
+
+        program.positions[0].is_debt = false;
+        assert_eq!(lower_program(&program).unwrap().all_instructions().len(), 4);
     }
 
     #[test]

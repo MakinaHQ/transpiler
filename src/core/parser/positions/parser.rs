@@ -221,11 +221,12 @@ impl PositionParser {
             templates.extend(position_vars);
 
             let position_tokens = self.position_tokens(position)?;
-            let instructions = self.instructions(position, templates)?;
+            let (instructions, is_debt) = self.instructions(position, templates)?;
 
             vec.push(Position {
                 id: self.position_id(position)?,
                 group_id: self.position_group_id(position)?,
+                is_debt,
                 position_tokens,
                 description: self.position_description(position)?,
                 instructions,
@@ -345,7 +346,10 @@ impl PositionParser {
         }
     }
 
-    fn instruction_is_debt<'a>(&self, instruction: &'a MarkedYaml<'a>) -> miette::Result<bool> {
+    fn instruction_is_debt<'a>(
+        &self,
+        instruction: &'a MarkedYaml<'a>,
+    ) -> miette::Result<Marked<bool>> {
         let is_debt = instruction
             .data
             .as_mapping_get("is_debt")
@@ -355,7 +359,7 @@ impl PositionParser {
             .data
             .as_bool()
             .ok_or(self.error(is_debt.span, "is_debt must be a boolean"))?;
-        Ok(is_debt_bool)
+        Ok(Marked::new(is_debt_bool, is_debt.span))
     }
 
     fn instruction_type<'a>(
@@ -609,14 +613,12 @@ impl PositionParser {
         templates: &mut BTreeMap<String, InstructionTemplate>,
     ) -> miette::Result<Instruction> {
         let description = self.instruction_description(instruction)?;
-        let is_debt = self.instruction_is_debt(instruction)?;
         let instruction_type = self.instruction_type(instruction)?;
         let affected_tokens = self.instruction_affected_tokens(instruction, templates)?;
         let instruction_definition = self.instruction_definition(instruction, templates)?;
 
         Ok(Instruction {
             description,
-            is_debt,
             instruction_type,
             affected_tokens,
             definition: instruction_definition,
@@ -627,7 +629,7 @@ impl PositionParser {
         &self,
         position: &'a MarkedYaml<'a>,
         templates: &mut BTreeMap<String, InstructionTemplate>,
-    ) -> miette::Result<Vec<Instruction>> {
+    ) -> miette::Result<(Vec<Instruction>, bool)> {
         let instructions = position
             .data
             .as_mapping_get("instructions")
@@ -638,13 +640,29 @@ impl PositionParser {
             .as_sequence()
             .ok_or(self.error(instructions.span, "instructions must be a sequence"))?;
 
+        // Debt is a property of the position: the contracts reject instructions whose flag
+        // differs from the managed position's, so every instruction must state the same one.
+        let mut first_is_debt: Option<Marked<bool>> = None;
         let mut vec = Vec::new();
         for instruction in instructions_seq {
-            let instr = self.instruction(instruction, templates)?;
-            vec.push(instr);
+            let is_debt = self.instruction_is_debt(instruction)?;
+            match &first_is_debt {
+                Some(first) if first.inner != is_debt.inner => {
+                    return Err(self
+                        .error(
+                            is_debt.span,
+                            "instructions of a position must agree on is_debt",
+                        )
+                        .with_second_location(first.span, "first instruction sets it here")
+                        .into());
+                }
+                Some(_) => {}
+                None => first_is_debt = Some(is_debt),
+            }
+            vec.push(self.instruction(instruction, templates)?);
         }
 
-        Ok(vec)
+        Ok((vec, first_is_debt.is_some_and(|first| first.inner)))
     }
 
     fn position_id<'a>(&self, position: &'a MarkedYaml<'a>) -> miette::Result<U256> {

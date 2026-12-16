@@ -206,10 +206,13 @@ mod tests {
             "test_data/caliber_with_token_list_vars.yaml"
         );
 
+        assert_eq!(
+            program.positions[0].description.as_deref(),
+            Some("Deposit DUSD")
+        );
         let [deposit, account] = &program.positions[0].instructions[..] else {
             panic!("expected two instructions");
         };
-        assert_eq!(deposit.description.as_deref(), Some("Deposit DUSD"));
         assert_eq!(deposit.action.calls[0].target, dusd);
         assert_eq!(deposit.action.calls[1].args[1], Operand::Slot(0));
         let slot = &deposit.action.slots[0];
