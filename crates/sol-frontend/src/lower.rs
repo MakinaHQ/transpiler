@@ -445,15 +445,14 @@ impl<'g> Lowerer<'g> {
                     .collect::<R<_>>()?,
             ));
         }
-        let from = self.gcx.type_of_expr(args[0].id);
-        let to = self.gcx.type_of_expr(callee.id).map(|t| match t.kind {
-            TyKind::Type(inner) => inner,
-            _ => t,
-        });
+        let abi = |e: &hir::Expr<'_>| {
+            let t = self.gcx.type_of_expr(e.id)?;
+            self.sol_type(t, e.span).ok()
+        };
         // A conversion that cannot change the ABI word is transparent: the value keeps the
         // type it had. Converting a number literal gives it the target type.
-        if let (Some(from), Some(to)) = (from.and_then(word_kind), to.and_then(word_kind))
-            && same_word(from, to)
+        if let (Some(from), Some(to)) = (abi(&args[0]), abi(e))
+            && same_word(&from, &to)
         {
             return self.expr(&args[0]);
         }
@@ -947,35 +946,15 @@ pub(crate) fn integer(ty: &DynSolType, digits: &str) -> Option<DynSolValue> {
     ty.coerce_str(digits).ok()
 }
 
-/// How a value type is laid out in its ABI word.
-#[derive(Clone, Copy)]
-enum Word {
-    Address,
-    Uint(u16),
-    Int(u16),
-    Bytes(u16),
-}
-
-fn word_kind(t: Ty<'_>) -> Option<Word> {
-    Some(match t.peel_refs().kind {
-        TyKind::Contract(_) | TyKind::Elementary(ElementaryType::Address(_)) => Word::Address,
-        TyKind::Elementary(ElementaryType::UInt(s)) => Word::Uint(s.bits()),
-        TyKind::Elementary(ElementaryType::Int(s)) => Word::Int(s.bits()),
-        TyKind::Elementary(ElementaryType::FixedBytes(s)) => Word::Bytes(s.bytes().into()),
-        TyKind::Udvt(inner, _) => return word_kind(inner),
-        _ => return None,
-    })
-}
-
 /// Whether converting `from` to `to` leaves every value's ABI word unchanged: widening keeps
 /// unsigned (zero-padded), signed (sign-extended) and fixed-bytes (right-padded) words, an
 /// address is a `uint160`, and the 32-byte types share one word.
-fn same_word(from: Word, to: Word) -> bool {
-    use Word::*;
-    let full = |w| matches!(w, Uint(256) | Int(256) | Bytes(32));
+fn same_word(from: &DynSolType, to: &DynSolType) -> bool {
+    use DynSolType::*;
+    let full = |t: &DynSolType| matches!(t, Uint(256) | Int(256) | FixedBytes(32));
     match (from, to) {
         (Address, Address) | (Address, Uint(160)) | (Uint(160), Address) => true,
-        (Uint(a), Uint(b)) | (Int(a), Int(b)) | (Bytes(a), Bytes(b)) => a <= b,
+        (Uint(a), Uint(b)) | (Int(a), Int(b)) | (FixedBytes(a), FixedBytes(b)) => a <= b,
         _ => full(from) && full(to),
     }
 }
