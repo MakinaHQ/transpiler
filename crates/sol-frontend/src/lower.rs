@@ -531,23 +531,22 @@ impl<'g> Lowerer<'g> {
         if self.tags(fid).iter().any(|t| t.name == "array") {
             return self.array(e, fid, args);
         }
-        let ExprKind::Member(recv, _) = &callee.kind else {
-            return Err(self.reject(
-                e.span,
-                "a call that is not an external call",
-                "call functions of an interface on a constant or immutable",
-            ));
+        let recv = match &callee.kind {
+            ExprKind::Member(recv, _)
+                if gcx
+                    .type_of_expr(recv.id)
+                    .is_some_and(|t| matches!(t.kind, TyKind::Contract(_))) =>
+            {
+                recv
+            }
+            _ => {
+                return Err(self.reject(
+                    e.span,
+                    "a call that is not an external call",
+                    "call functions of an interface on a constant or immutable",
+                ));
+            }
         };
-        if !gcx
-            .type_of_expr(recv.id)
-            .is_some_and(|t| matches!(t.kind, TyKind::Contract(_)))
-        {
-            return Err(self.reject(
-                e.span,
-                "a call that is not an external call",
-                "call functions of an interface on a constant or immutable",
-            ));
-        }
         let tags = self.tags(fid);
         if let Some(t) = tags
             .iter()
