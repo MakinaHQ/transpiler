@@ -9,13 +9,22 @@ use solar::sema::hir::{ExprKind, FunctionId, StmtKind, VariableId};
 use transpiler::core::ir;
 
 use crate::function::{self, FnLowerer};
-use crate::natspec::{CONTRACT_TAGS, ContractSpec};
+use crate::natspec::{CONTRACT_TAGS, ContractSpec, OWN_TAGS};
 use crate::{R, ctx::Ctx, expr::Val};
 
 pub(crate) fn lower(mut ctx: Ctx<'_>) -> R<ir::Position> {
     // Every tag reader below takes a tag's first occurrence, so repeats are rejected first.
-    for &base in ctx.gcx.hir.contract(ctx.contract).linearized_bases {
+    let bases = ctx.gcx.hir.contract(ctx.contract).linearized_bases;
+    for &base in bases {
         ctx.check_tags(base, CONTRACT_TAGS)?;
+    }
+    for &base in &bases[1..] {
+        let tags = ctx.tags(base);
+        if let Some(t) = tags.iter().find(|t| OWN_TAGS.contains(&t.name.as_str())) {
+            let msg = format!("`@custom:{}` on a base contract", t.name);
+            let help = "positions do not inherit it; put it on each position contract";
+            return Err(ctx.error(t.span, msg, "not inherited", Some(help)));
+        }
     }
     ctx.immutables = bind_immutables(&ctx)?;
     let gcx = ctx.gcx;

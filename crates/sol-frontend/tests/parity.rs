@@ -140,6 +140,18 @@ fn rejects_ambiguous_tags() {
     }
 }
 
+/// A position sets its own group and label; neither is inherited from a base.
+#[test]
+fn rejects_position_tags_on_bases() {
+    for tag in ["label", "group"] {
+        let plain = rejection(&format!("natspec/base_{tag}.sol"));
+        assert!(
+            plain.contains(&format!("`@custom:{tag}` on a base contract")),
+            "{plain}"
+        );
+    }
+}
+
 /// Struct fields and array items are arguments too, so two of them cannot both make calls.
 #[test]
 fn rejects_unordered_calls_in_nested_arguments() {

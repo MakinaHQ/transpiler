@@ -19,6 +19,8 @@ pub(crate) const CONTRACT_TAGS: &[&str] = &[
     "debt",
     "position-tokens",
 ];
+/// Contract tags a position reads only from itself, never from its bases.
+pub(crate) const OWN_TAGS: &[&str] = &["id", "group", "label"];
 const FUNCTION_TAGS: &[&str] = &[
     "management",
     "accounting",
