@@ -98,7 +98,7 @@ impl<'g> Lowerer<'g> {
 
     /// Resolves a name written in NatSpec, such as `TOKEN`, in `scope`, to an address
     /// constant or immutable.
-    fn natspec_address(&mut self, path: &str, scope: ItemId, span: Span) -> R<Address> {
+    fn natspec_address(&self, path: &str, scope: ItemId, span: Span) -> R<Address> {
         let segments: Vec<_> = path
             .split('.')
             .map(|s| Ident::with_dummy_span(Symbol::intern(s.trim())))
@@ -481,7 +481,7 @@ impl<'g> Lowerer<'g> {
     }
 
     /// The addresses `@custom:<tag> A, B` (or `none`) on `item` names, resolved in its scope.
-    fn token_list(&mut self, item: ItemId, tag: &str) -> R<Vec<Address>> {
+    fn token_list(&self, item: ItemId, tag: &str) -> R<Vec<Address>> {
         let Some(t) = self.tag(item, tag) else {
             return Ok(vec![]);
         };
@@ -543,7 +543,7 @@ impl<'g> Lowerer<'g> {
     }
 
     fn slot(
-        &mut self,
+        &self,
         fid: FunctionId,
         index: usize,
         p: VariableId,

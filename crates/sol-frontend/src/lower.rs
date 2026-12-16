@@ -222,7 +222,7 @@ impl<'g> Lowerer<'g> {
 
     // ---- values ----
 
-    pub(crate) fn variable(&mut self, id: VariableId, span: Span) -> R<Val<'g>> {
+    pub(crate) fn variable(&self, id: VariableId, span: Span) -> R<Val<'g>> {
         if let Some(v) = self.env.get(&id) {
             return Ok(v.clone());
         }
