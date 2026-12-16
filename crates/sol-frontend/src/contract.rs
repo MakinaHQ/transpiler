@@ -3,7 +3,8 @@
 
 use std::collections::HashMap;
 
-use alloy_dyn_abi::DynSolValue;
+use alloy_dyn_abi::{DynSolType, DynSolValue};
+use alloy_primitives::I256;
 use solar::sema::hir::{ExprKind, FunctionId, StmtKind, VariableId};
 use transpiler::core::ir;
 
@@ -113,19 +114,21 @@ fn bind_immutables(ctx: &Ctx<'_>) -> R<HashMap<VariableId, DynSolValue>> {
                 let help = "constructors may only assign their parameters to immutables";
                 return Err(ctx.reject(s.span, "this constructor statement", help));
             };
-            let Val::Lit(l) = lw.expr(rhs)? else {
+            let Val::Lit(value) = lw.expr(rhs)? else {
                 let help = "set immutables from constants or constructor parameters";
                 return Err(ctx.reject(rhs.span, "an immutable computed at run time", help));
             };
+            // An untyped number such as `14400` arrives as `uint256`. Solar has checked that it
+            // fits the immutable's type, so the raw word only takes that type.
             let ty = ctx.sol_type(gcx.type_of_item(vid.into()), gcx.hir.variable(vid).span)?;
-            let value = &l;
-            let digits = match value {
-                DynSolValue::Uint(v, _) => Some(v.to_string()),
-                DynSolValue::Int(v, _) => Some(v.to_string()),
-                _ => None,
+            let value = match (value, ty) {
+                (DynSolValue::Uint(v, _), DynSolType::Uint(bits)) => DynSolValue::Uint(v, bits),
+                (DynSolValue::Uint(v, _), DynSolType::Int(bits)) => {
+                    DynSolValue::Int(I256::from_raw(v), bits)
+                }
+                (DynSolValue::Int(v, _), DynSolType::Int(bits)) => DynSolValue::Int(v, bits),
+                (value, _) => value,
             };
-            let value =
-                (digits.and_then(|d| ty.coerce_str(&d).ok())).unwrap_or_else(|| value.clone());
             lw.locals.insert(vid, Val::Lit(value.clone()));
             immutables.insert(vid, value);
         }
