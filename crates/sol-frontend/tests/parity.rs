@@ -91,6 +91,17 @@ fn parity() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
 }
 
+/// A fixed array inside a returned struct spans several words, so it cannot be passed on as
+/// one extracted word.
+#[test]
+fn rejects_fixed_array_from_returned_struct() {
+    let case = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reject/fixed_array_field");
+    let err = sol(&case).expect_err("a fixed array field must not lower");
+    let plain = String::from_utf8(strip_ansi(format!("{err:?}").as_bytes())).unwrap();
+    assert!(plain.contains("passing on a fixed array"), "{plain}");
+    assert!(plain.contains("s.amounts"), "{plain}");
+}
+
 /// Negative control: one changed Solidity operand must fail parity, with a diff naming it.
 /// `repayAsset` repays with `shares = 0`; the mutant passes `1`.
 #[test]

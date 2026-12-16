@@ -20,8 +20,8 @@ use solar::{
         Compiler,
         builtins::Builtin,
         eval::ConstValue,
+        hir::VariableId,
         hir::{self, CallArgsKind, ContractId, ExprKind, FunctionId, ItemId, Res, StmtKind},
-        hir::{StructId, VariableId},
         ty::{Gcx, Ty, TyKind},
     },
 };
@@ -102,7 +102,7 @@ pub fn lower(source: &Path, lock: &Path) -> R<ir::Program> {
 
 /// A value during lowering.
 #[derive(Clone)]
-pub(crate) enum Val {
+pub(crate) enum Val<'g> {
     Lit(ir::Literal),
     /// A parameter of the entry function, or one field of a meta-type struct parameter.
     Slot(SlotKey),
@@ -110,24 +110,22 @@ pub(crate) enum Val {
     Meta(usize),
     /// The whole return value of a pending call.
     Ret(usize),
-    /// A static part of a pending call's return value, starting at word `offset` of the
-    /// return data: a struct (`sid`) or, when `sid` is `None`, one word.
+    /// A static part of a pending call's return value of type `ty`, starting at word
+    /// `offset` of the return data.
     Sub {
         call: usize,
         offset: usize,
-        sid: Option<StructId>,
+        ty: Ty<'g>,
     },
-    /// `abi.encode(...)` of a pending call's whole return value: its raw return bytes.
-    Encoded(usize),
     /// Value `index` of a pending call that returns several, bound by `(a, b) = c.f()`.
     Part {
         call: usize,
         index: usize,
     },
     /// A struct built in place, `S(a, b, ...)`.
-    Tuple(Vec<Val>),
+    Tuple(Vec<Val<'g>>),
     /// A dynamic array built by a `@custom:array` function, or (`true`) an inline fixed array.
-    Array(Vec<Val>, bool),
+    Array(Vec<Val<'g>>, bool),
 }
 
 /// `(parameter index, meta-type field index)`.
@@ -148,15 +146,12 @@ pub(crate) struct PendingCall {
     target: Address,
     selector: Selector,
     args: Vec<Op>,
+    function: FunctionId,
     returns: Option<DynSolType>,
-    /// The static return data as words, with the type the helper returns for each; `None`
-    /// when the return holds dynamic data.
-    words: Option<Vec<DynSolType>>,
-    /// Each returned value's first word and struct, when `words` is known.
-    parts: Vec<(usize, Option<StructId>)>,
     used: bool,
-    /// Words read, so extracted right after this call in word order.
-    extracts: BTreeSet<usize>,
+    /// Words read, with the type the helper returns for each, so extracted right after
+    /// this call in word order.
+    extracts: BTreeMap<usize, DynSolType>,
     span: Span,
 }
 
@@ -165,7 +160,7 @@ pub(crate) struct Lowerer<'g> {
     pub(crate) sm: &'g SourceMap,
     pub(crate) root: PathBuf,
     pub(crate) contract: ContractId,
-    pub(crate) env: HashMap<VariableId, Val>,
+    pub(crate) env: HashMap<VariableId, Val<'g>>,
     pub(crate) calls: Vec<PendingCall>,
     /// Parameters the current function reads, and their slot order once known.
     pub(crate) used_slots: BTreeSet<SlotKey>,
@@ -229,7 +224,7 @@ impl<'g> Lowerer<'g> {
 
     // ---- values ----
 
-    pub(crate) fn variable(&mut self, id: VariableId, span: Span) -> R<Val> {
+    pub(crate) fn variable(&mut self, id: VariableId, span: Span) -> R<Val<'g>> {
         if let Some(v) = self.env.get(&id) {
             return Ok(v.clone());
         }
@@ -312,7 +307,7 @@ impl<'g> Lowerer<'g> {
             .is_some_and(|t| matches!(t.peel_refs().kind, TyKind::Struct(_)))
     }
 
-    pub(crate) fn expr(&mut self, e: &'g hir::Expr<'g>) -> R<Val> {
+    pub(crate) fn expr(&mut self, e: &'g hir::Expr<'g>) -> R<Val<'g>> {
         let e = e.peel_parens();
         let struct_member = matches!(&e.kind, ExprKind::Member(base, _) if self.is_struct(base));
         if !struct_member && let Some(id) = self.gcx.resolved_variable(e) {
@@ -381,7 +376,7 @@ impl<'g> Lowerer<'g> {
         e: &'g hir::Expr<'g>,
         base: &'g hir::Expr<'g>,
         field: solar::interface::Ident,
-    ) -> R<Val> {
+    ) -> R<Val<'g>> {
         let base_ty = self.gcx.type_of_expr(base.id).unwrap();
         let TyKind::Struct(sid) = base_ty.peel_refs().kind else {
             unreachable!()
@@ -395,7 +390,7 @@ impl<'g> Lowerer<'g> {
         if let Val::Meta(p) = base_val {
             return Ok(Val::Slot((p, Some(idx))));
         }
-        if self.words_of(base_ty).is_none() {
+        if self.static_words(base_ty).is_none() {
             return Err(self.reject(
                 e.span,
                 "reading a field of a struct with dynamic members (bytes, string or arrays)",
@@ -412,16 +407,12 @@ impl<'g> Lowerer<'g> {
         let types = self.gcx.struct_field_types(sid);
         let before: usize = types[..idx]
             .iter()
-            .map(|&t| self.words_of(t).map_or(0, |w| w.len()))
+            .map(|&t| self.static_words(t).unwrap())
             .sum();
-        let sid = match types[idx].peel_refs().kind {
-            TyKind::Struct(s) => Some(s),
-            _ => None,
-        };
         Ok(Val::Sub {
             call,
             offset: offset + before,
-            sid,
+            ty: types[idx],
         })
     }
 
@@ -441,7 +432,7 @@ impl<'g> Lowerer<'g> {
         e: &'g hir::Expr<'g>,
         callee: &'g hir::Expr<'g>,
         args: &hir::CallArgs<'g>,
-    ) -> R<Val> {
+    ) -> R<Val<'g>> {
         let args = self.unnamed(args, e.span)?;
         if let Some(TyKind::Type(t)) = self.gcx.type_of_expr(callee.id).map(|t| t.kind)
             && let TyKind::Struct(sid) = t.kind
@@ -481,16 +472,9 @@ impl<'g> Lowerer<'g> {
 
     /// `abi.encode(x)` where `x` is the whole static return value of an earlier call, as the
     /// first argument of an explicit extraction. Lowers to that call's raw return.
-    fn abi_encode(&mut self, e: &'g hir::Expr<'g>, args: &hir::CallArgs<'g>) -> R<Val> {
+    fn abi_encode(&mut self, e: &'g hir::Expr<'g>, args: &hir::CallArgs<'g>) -> R<Val<'g>> {
         let args = self.unnamed(args, e.span)?;
         let vals = args.iter().map(|a| self.expr(a)).collect::<R<Vec<_>>>()?;
-        let subs: Vec<_> = vals
-            .iter()
-            .filter_map(|v| match v {
-                Val::Sub { call, offset, sid } => Some((*call, (*offset, *sid))),
-                _ => None,
-            })
-            .collect();
         // `abi.encode(a, b)` of every value a call returned, in order, as in
         // `(int56[] memory a, uint160[] memory b) = pool.observe(...)`.
         if let Some(Val::Part { call, .. }) = vals.first()
@@ -500,17 +484,20 @@ impl<'g> Lowerer<'g> {
                 .enumerate()
                 .all(|(i, v)| matches!(v, Val::Part { call: c, index } if c == call && *index == i))
         {
-            return Ok(Val::Encoded(*call));
+            return Ok(Val::Ret(*call));
         }
-        if let Some(&(call, _)) = subs.first()
-            && subs.len() == vals.len()
-            && subs.iter().all(|(c, _)| *c == call)
-            && subs
-                .iter()
-                .map(|(_, p)| *p)
-                .eq(self.calls[call].parts.iter().copied())
+        // `abi.encode(s)` of a struct a call returned whole.
+        if let [
+            Val::Sub {
+                call,
+                offset: 0,
+                ty,
+            },
+        ] = vals[..]
+            && let [r] = self.gcx.hir.function(self.calls[call].function).returns
+            && self.gcx.type_of_item((*r).into()) == ty
         {
-            return Ok(Val::Encoded(call));
+            return Ok(Val::Ret(call));
         }
         Err(self.reject(
             e.span,
@@ -519,22 +506,10 @@ impl<'g> Lowerer<'g> {
         ))
     }
 
-    /// Flattens a static type into the words a helper returns for it; `None` if dynamic.
-    pub(crate) fn words_of(&self, ty: Ty<'g>) -> Option<Vec<DynSolType>> {
-        Some(match ty.peel_refs().kind {
-            TyKind::Struct(sid) => {
-                let mut out = vec![];
-                for &t in self.gcx.struct_field_types(sid) {
-                    out.extend(self.words_of(t)?);
-                }
-                out
-            }
-            TyKind::Array(t, n) => {
-                let w = self.words_of(t)?;
-                (0..n.to::<usize>()).flat_map(|_| w.clone()).collect()
-            }
-            _ => vec![word_type(self.sol_type(ty, Span::DUMMY).ok()?)?],
-        })
+    /// How many words a static type takes in return data; `None` if it is dynamic.
+    fn static_words(&self, ty: Ty<'g>) -> Option<usize> {
+        let ty = self.sol_type(ty, Span::DUMMY).ok()?;
+        (!ty.is_dynamic()).then(|| ty.minimum_words())
     }
 
     fn call(
@@ -543,7 +518,7 @@ impl<'g> Lowerer<'g> {
         fid: FunctionId,
         callee: &'g hir::Expr<'g>,
         args: &hir::CallArgs<'g>,
-    ) -> R<Val> {
+    ) -> R<Val<'g>> {
         let gcx = self.gcx;
         let f = gcx.hir.function(fid);
         let args = self.unnamed(args, e.span)?;
@@ -618,26 +593,12 @@ impl<'g> Lowerer<'g> {
             .iter()
             .map(|&r| gcx.type_of_item(r.into()))
             .collect();
-        let flat: Option<Vec<Vec<DynSolType>>> =
-            returns.iter().map(|&t| self.words_of(t)).collect();
-        let struct_of = |t: Ty<'_>| match t.peel_refs().kind {
-            TyKind::Struct(sid) => Some(sid),
-            _ => None,
-        };
-        let (words, parts) = match flat {
-            Some(flat) => {
-                let mut parts = vec![];
-                let mut offset = 0;
-                for (t, w) in returns.iter().zip(&flat) {
-                    parts.push((offset, struct_of(*t)));
-                    offset += w.len();
-                }
-                (Some(flat.concat()), parts)
+        let single_struct = match returns[..] {
+            [t] if matches!(t.peel_refs().kind, TyKind::Struct(_))
+                && self.static_words(t).is_some() =>
+            {
+                Some(t)
             }
-            None => (None, vec![]),
-        };
-        let single_struct = match returns.as_slice() {
-            [t] if words.is_some() => struct_of(*t),
             _ => None,
         };
         let returns = match returns.as_slice() {
@@ -659,19 +620,18 @@ impl<'g> Lowerer<'g> {
             target,
             selector,
             args: ops,
+            function: fid,
             returns,
-            words,
-            parts,
             used: false,
-            extracts: BTreeSet::new(),
+            extracts: BTreeMap::new(),
             span: e.span,
         });
         let call = self.calls.len() - 1;
         Ok(match single_struct {
-            Some(sid) => Val::Sub {
+            Some(ty) => Val::Sub {
                 call,
                 offset: 0,
-                sid: Some(sid),
+                ty,
             },
             None => Val::Ret(call),
         })
@@ -684,7 +644,7 @@ impl<'g> Lowerer<'g> {
         e: &'g hir::Expr<'g>,
         fid: FunctionId,
         args: &'g [hir::Expr<'g>],
-    ) -> R<Val> {
+    ) -> R<Val<'g>> {
         let f = self.gcx.hir.function(fid);
         let ret = f
             .returns
@@ -708,7 +668,7 @@ impl<'g> Lowerer<'g> {
 
     /// Lowers `a` where a value of type `ty` is expected. A string literal has no type of its
     /// own in Solidity, so it becomes a `string` where one is expected and `bytes` elsewhere.
-    fn passed(&mut self, a: &'g hir::Expr<'g>, ty: Ty<'g>) -> R<Val> {
+    fn passed(&mut self, a: &'g hir::Expr<'g>, ty: Ty<'g>) -> R<Val<'g>> {
         let to_string = |v| match v {
             DynSolValue::Bytes(b) => DynSolValue::String(String::from_utf8_lossy(&b).into_owned()),
             v => v,
@@ -729,14 +689,14 @@ impl<'g> Lowerer<'g> {
         })
     }
 
-    pub(crate) fn operand(&mut self, v: Val, span: Span) -> R<Op> {
+    pub(crate) fn operand(&mut self, v: Val<'g>, span: Span) -> R<Op> {
         Ok(match v {
             Val::Lit(l) => Op::Lit(l),
             Val::Slot(k) => {
                 self.used_slots.insert(k);
                 Op::Slot(k)
             }
-            Val::Ret(i) | Val::Encoded(i) => {
+            Val::Ret(i) => {
                 self.calls[i].used = true;
                 Op::Ret(i)
             }
@@ -765,42 +725,30 @@ impl<'g> Lowerer<'g> {
                     "read its fields; each field is its own input slot",
                 ));
             }
-            Val::Sub { call, offset, sid } => {
-                if self.calls[call].words.is_none() {
+            Val::Sub { call, offset, ty } => match ty.peel_refs().kind {
+                // A struct is passed as a tuple of its fields, each extracted.
+                TyKind::Struct(sid) => {
+                    let mut ops = vec![];
+                    let mut offset = offset;
+                    for &ty in self.gcx.struct_field_types(sid) {
+                        ops.push(self.operand(Val::Sub { call, offset, ty }, span)?);
+                        offset += self.static_words(ty).unwrap();
+                    }
+                    Op::Tuple(ops)
+                }
+                TyKind::Array(..) => {
                     return Err(self.reject(
                         span,
-                        "passing on a struct with dynamic members",
-                        "only static structs can be split into words for the caliber helper",
+                        "passing on a fixed array from a returned struct",
+                        "read it through a helper",
                     ));
                 }
-                match sid {
-                    // A struct is passed as a tuple of its fields, each extracted.
-                    Some(sid) => {
-                        let mut ops = vec![];
-                        let mut off = offset;
-                        for &t in self.gcx.struct_field_types(sid) {
-                            let sub = match t.peel_refs().kind {
-                                TyKind::Struct(s) => Some(s),
-                                _ => None,
-                            };
-                            ops.push(self.operand(
-                                Val::Sub {
-                                    call,
-                                    offset: off,
-                                    sid: sub,
-                                },
-                                span,
-                            )?);
-                            off += self.words_of(t).map_or(0, |w| w.len());
-                        }
-                        Op::Tuple(ops)
-                    }
-                    None => {
-                        self.calls[call].extracts.insert(offset);
-                        Op::Field(call, offset)
-                    }
+                _ => {
+                    let word = self.sol_type(ty, span)?;
+                    self.calls[call].extracts.insert(offset, word);
+                    Op::Field(call, offset)
                 }
-            }
+            },
         })
     }
 
@@ -841,7 +789,7 @@ impl<'g> Lowerer<'g> {
     // ---- statements ----
 
     /// Walks straight-line statements; returns the values of a `return`, if any.
-    pub(crate) fn block(&mut self, stmts: &'g [hir::Stmt<'g>]) -> R<Option<Vec<Val>>> {
+    pub(crate) fn block(&mut self, stmts: &'g [hir::Stmt<'g>]) -> R<Option<Vec<Val<'g>>>> {
         for s in stmts {
             match &s.kind {
                 StmtKind::DeclSingle(id) => {
@@ -966,7 +914,7 @@ impl<'g> Lowerer<'g> {
                         None,
                     )
                 })?;
-            for &f in &c.extracts {
+            for (&f, word) in &c.extracts {
                 index.insert((i, Some(f)), calls.len());
                 calls.push(ir::Call {
                     target: helper,
@@ -979,7 +927,7 @@ impl<'g> Lowerer<'g> {
                         ))),
                     ],
                     value: None,
-                    returns: Some(c.words.as_ref().unwrap()[f].clone()),
+                    returns: Some(word.clone()),
                 });
             }
         }
@@ -991,19 +939,6 @@ pub(crate) fn literal_value(l: &ir::Literal) -> &DynSolValue {
     match l {
         ir::Literal::Input(v) | ir::Literal::Scalar(v) => v,
     }
-}
-
-/// The type a struct-field extraction returns: the field's own type, which fits one word.
-fn word_type(ty: DynSolType) -> Option<DynSolType> {
-    matches!(
-        ty,
-        DynSolType::Address
-            | DynSolType::Bool
-            | DynSolType::Uint(_)
-            | DynSolType::Int(_)
-            | DynSolType::FixedBytes(_)
-    )
-    .then_some(ty)
 }
 
 /// An integer of type `ty` (`uintN` or `intN`) from its decimal digits; `None` if it does
