@@ -16,7 +16,11 @@ mod natspec;
 mod plan;
 mod types;
 
-use std::{collections::BTreeMap, ops::ControlFlow, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap},
+    ops::ControlFlow,
+    path::Path,
+};
 
 use miette::miette;
 use solar::{
@@ -83,18 +87,19 @@ pub fn lower(source: &Path) -> R<ir::Program> {
                 return Err(ctx(id).error(t.span, msg, "here", Some(help)));
             }
         }
-        let positions: Vec<ir::Position> = contracts
-            .iter()
-            .map(|&(id, _)| contract::lower(ctx(id)))
-            .collect::<R<_>>()?;
-        for (j, p) in positions.iter().enumerate() {
-            if let Some(i) = positions[..j].iter().position(|q| q.id == p.id) {
-                let ((_, a), (cj, b)) = (contracts[i], contracts[j]);
-                let msg = format!("`{}` has the same ID as `{}`", b.name, a.name);
-                let help = "position IDs must be unique within a Caliber".to_string();
-                let span = ctx(cj).tag(cj, "id").unwrap().span;
-                return Err(ctx(cj).error(span, msg, "duplicate ID", Some(&help)));
+        let mut positions = vec![];
+        let mut seen = HashMap::new();
+        for &(id, c) in &contracts {
+            let position = contract::lower(ctx(id))?;
+            if let Some(first) = seen.insert(position.id, c.name) {
+                let ctx = ctx(id);
+                let msg = format!("`{}` has the same ID as `{first}`", c.name);
+                let help = "position IDs must be unique within a Caliber";
+                // Lowering succeeded, so the contract has its `@custom:id`.
+                let span = ctx.tag(id, "id").unwrap().span;
+                return Err(ctx.error(span, msg, "duplicate ID", Some(help)));
             }
+            positions.push(position);
         }
         Ok(ir::Program {
             tokens: BTreeMap::new(),
