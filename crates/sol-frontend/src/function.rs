@@ -148,6 +148,16 @@ impl<'c, 'g> FnLowerer<'c, 'g> {
                         ExprKind::Tuple(items) => items.iter().map(|i| i.unwrap()).collect(),
                         _ => vec![*e],
                     };
+                    // `return c.f()` of a call that returns several values would lower to one
+                    // tuple output instead of one output per value.
+                    let several = |i: &hir::Expr<'_>| {
+                        (ctx.gcx.type_of_expr(i.id))
+                            .is_some_and(|t| matches!(t.kind, TyKind::Tuple(_)))
+                    };
+                    if let Some(i) = items.iter().find(|i| several(i)) {
+                        let help = "return values from calls that each return one value";
+                        return Err(ctx.reject(i.span, "returning several values at once", help));
+                    }
                     let vals = items.into_iter().map(|i| self.expr(i));
                     return vals.collect::<R<_>>().map(Some);
                 }

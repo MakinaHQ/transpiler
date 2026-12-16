@@ -140,6 +140,16 @@ fn rejects_ambiguous_tags() {
     }
 }
 
+/// `return c.f()` with two return values must not lower to a single tuple output.
+#[test]
+fn rejects_returning_several_values_at_once() {
+    let plain = rejection("return/several_values.sol");
+    assert!(
+        plain.contains("returning several values at once"),
+        "{plain}"
+    );
+}
+
 #[test]
 fn rejects_zero_id() {
     let plain = rejection("position_id/zero.sol");
