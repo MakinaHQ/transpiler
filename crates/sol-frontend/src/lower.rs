@@ -162,9 +162,8 @@ pub(crate) struct Lowerer<'g> {
     pub(crate) contract: ContractId,
     pub(crate) env: HashMap<VariableId, Val<'g>>,
     pub(crate) calls: Vec<PendingCall>,
-    /// Parameters the current function reads, and their slot order once known.
+    /// Parameters the current function reads.
     pub(crate) used_slots: BTreeSet<SlotKey>,
-    pub(crate) slot_index: HashMap<SlotKey, usize>,
 }
 
 impl<'g> Lowerer<'g> {
@@ -177,7 +176,6 @@ impl<'g> Lowerer<'g> {
             env: HashMap::new(),
             calls: vec![],
             used_slots: BTreeSet::new(),
-            slot_index: HashMap::new(),
         }
     }
 
@@ -863,7 +861,10 @@ impl<'g> Lowerer<'g> {
 
     /// Numbers the pending calls, inserting each struct's field extractions right after the
     /// call that returned it, and resolves operands to IR operands.
-    pub(crate) fn finalize(&self) -> R<(Vec<ir::Call>, impl Fn(&Op) -> ir::Operand + use<>)> {
+    pub(crate) fn finalize(
+        &self,
+        slots: HashMap<SlotKey, usize>,
+    ) -> R<(Vec<ir::Call>, impl Fn(&Op) -> ir::Operand + use<>)> {
         type Index = HashMap<(usize, Option<usize>), usize>;
         fn resolve(index: &Index, slots: &HashMap<SlotKey, usize>, op: &Op) -> ir::Operand {
             match op {
@@ -884,7 +885,6 @@ impl<'g> Lowerer<'g> {
             }
         }
         let extract = Selector::from_slice(&keccak256(EXTRACT)[..4]);
-        let slots = self.slot_index.clone();
         let mut index = HashMap::new();
         let mut calls = vec![];
         for (i, c) in self.calls.iter().enumerate() {

@@ -386,8 +386,8 @@ impl<'g> Lowerer<'g> {
             }
         }
         let order: Vec<_> = self.used_slots.iter().copied().collect();
-        self.slot_index = order.iter().enumerate().map(|(i, k)| (*k, i)).collect();
-        let (calls, resolve) = self.finalize()?;
+        let (calls, resolve) =
+            self.finalize(order.iter().enumerate().map(|(i, k)| (*k, i)).collect())?;
         let outputs = outputs
             .into_iter()
             .map(|o| match o {
