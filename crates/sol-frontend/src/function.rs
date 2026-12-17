@@ -12,7 +12,7 @@ use transpiler::types::{InstructionType, MetaTypeData};
 use transpiler::{core::ir, meta_sol_types::MetaDynSolType};
 
 use crate::natspec::{ContractSpec, FunctionSpec, SlotSpec};
-use crate::plan::{Op, Plan, SlotKey};
+use crate::plan::{Plan, SlotKey};
 use crate::{R, ctx::Ctx, expr::Val};
 
 /// Lowers one body: it owns the body's locals and the calls it plans, and reads the
@@ -60,20 +60,18 @@ pub(crate) fn lower(ctx: &Ctx<'_>, contract: &ContractSpec, fid: FunctionId) -> 
             ));
         }
     }
-    let order: Vec<_> = lw.plan.slots.iter().copied().collect();
-    let index = order.iter().enumerate().map(|(i, &k)| (k, i)).collect();
-    let (calls, resolve) = lw.plan.emit(ctx, index)?;
+    let (calls, outputs) = lw.plan.emit(ctx, &outputs)?;
     let outputs = (outputs.into_iter())
-        .map(|o| match (&o, resolve(&o)) {
-            (Op::Lit(l), _) => Ok(ir::Output::Literal(l.clone())),
-            (Op::Ret(_) | Op::Word { .. }, ir::Operand::Return(i)) => Ok(ir::Output::Return(i)),
+        .map(|o| match o {
+            ir::Operand::Literal(l) => Ok(ir::Output::Literal(l)),
+            ir::Operand::Return(i) => Ok(ir::Output::Return(i)),
             _ => {
                 let help = "return call results or constants";
                 Err(ctx.reject(f.span, "returning an input or a whole struct", help))
             }
         })
         .collect::<R<_>>()?;
-    let slots = (order.iter())
+    let slots = (lw.plan.slots.iter())
         .map(|&k| slot(ctx, f.parameters[k.param], k, &spec.params[k.param]))
         .collect::<R<_>>()?;
     Ok(ir::Instruction {

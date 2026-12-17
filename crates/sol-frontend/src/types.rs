@@ -6,7 +6,10 @@ use solar::sema::eval::{BytesKind, ConstValue};
 use solar::{
     ast::ElementaryType,
     interface::Span,
-    sema::ty::{Ty, TyKind},
+    sema::{
+        hir::StructId,
+        ty::{Ty, TyKind},
+    },
 };
 
 use crate::{R, ctx::Ctx};
@@ -47,6 +50,18 @@ impl<'g> Ctx<'g> {
     pub(crate) fn static_words(&self, ty: Ty<'g>) -> Option<usize> {
         let ty = self.sol_type(ty, Span::DUMMY).ok()?;
         (!ty.is_dynamic()).then(|| ty.minimum_words())
+    }
+
+    /// Each field of a static struct with the word it starts at, relative to the struct.
+    pub(crate) fn field_words(&self, sid: StructId) -> Vec<(usize, Ty<'g>)> {
+        let mut offset = 0;
+        (self.gcx.struct_field_types(sid).iter())
+            .map(|&ty| {
+                let start = offset;
+                offset += self.static_words(ty).unwrap();
+                (start, ty)
+            })
+            .collect()
     }
 
     /// `ty` is the Solidity type of the expression or constant as written: an integer keeps

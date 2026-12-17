@@ -136,12 +136,8 @@ impl<'g> FnLowerer<'_, 'g> {
             let help = "fields can only be read from a struct that an earlier call returned";
             return Err(ctx.reject(e.span, "this field read", help));
         };
-        let types = gcx.struct_field_types(sid);
-        let before: usize = types[..idx]
-            .iter()
-            .map(|&t| ctx.static_words(t).unwrap())
-            .sum();
-        let (offset, ty) = (offset + before, types[idx]);
+        let (start, ty) = ctx.field_words(sid)[idx];
+        let offset = offset + start;
         Ok(Val::ReturnWords { call, offset, ty })
     }
 

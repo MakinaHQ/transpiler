@@ -99,15 +99,14 @@ impl Plan {
             }
             Val::ReturnWords { call, offset, ty } => match ty.peel_refs().kind {
                 // A struct is passed as a tuple of its fields, each extracted.
-                TyKind::Struct(sid) => {
-                    let mut ops = vec![];
-                    let mut offset = offset;
-                    for &ty in ctx.gcx.struct_field_types(sid) {
-                        ops.push(self.operand(ctx, Val::ReturnWords { call, offset, ty }, span)?);
-                        offset += ctx.static_words(ty).unwrap();
-                    }
-                    Op::Tuple(ops)
-                }
+                TyKind::Struct(sid) => Op::Tuple(
+                    (ctx.field_words(sid).into_iter())
+                        .map(|(start, ty)| {
+                            let offset = offset + start;
+                            self.operand(ctx, Val::ReturnWords { call, offset, ty }, span)
+                        })
+                        .collect::<R<_>>()?,
+                ),
                 TyKind::Array(..) => {
                     return Err(ctx.reject(
                         span,
@@ -125,12 +124,12 @@ impl Plan {
     }
 
     /// Numbers the pending calls, inserting each struct's field extractions right after the
-    /// call that returned it, and returns a resolver from operands to IR operands.
+    /// call that returned it, and resolves `outputs` against the numbered calls and slots.
     pub(crate) fn emit(
         &self,
         ctx: &Ctx<'_>,
-        slots: HashMap<SlotKey, usize>,
-    ) -> R<(Vec<ir::Call>, impl Fn(&Op) -> ir::Operand + use<>)> {
+        outputs: &[Op],
+    ) -> R<(Vec<ir::Call>, Vec<ir::Operand>)> {
         /// IR index of each pending call (`None`) and each word extracted from it.
         type Index = HashMap<(usize, Option<usize>), usize>;
         fn resolve(index: &Index, slots: &HashMap<SlotKey, usize>, op: &Op) -> ir::Operand {
@@ -145,6 +144,9 @@ impl Plan {
                 Op::DynArray(ops) => ir::Operand::Array(all(ops)),
             }
         }
+        let slots = (self.slots.iter().enumerate())
+            .map(|(i, &k)| (k, i))
+            .collect();
         let extract = Selector::from_slice(&keccak256(EXTRACT)[..4]);
         let mut index = HashMap::new();
         let mut calls = vec![];
@@ -183,6 +185,9 @@ impl Plan {
                 });
             }
         }
-        Ok((calls, move |op: &Op| resolve(&index, &slots, op)))
+        let outputs = (outputs.iter())
+            .map(|o| resolve(&index, &slots, o))
+            .collect();
+        Ok((calls, outputs))
     }
 }
