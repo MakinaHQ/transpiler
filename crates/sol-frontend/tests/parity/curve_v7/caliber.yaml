@@ -1,0 +1,68 @@
+# From makina-integrations e048b0b machines/dusd/mainnet/caliber.yaml
+config:
+  caliber_address:
+    type: "address"
+    value: "0xD1A1C248B253f1fc60eACd90777B9A63F8c8c1BC"
+  unsigned_math_helper_address:
+    type: "address"
+    value: "0x836C9007DbD73fcFC473190304C72b7E39BaBb91"
+  caliber_helper_address:
+    type: "address"
+    value: "0x6E2ED2f457c41F38556Ab0c2b1185cc9e6563d8D"
+  morpho_address:
+    type: "address"
+    value: "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb"
+  morpho_v2_liquidity_lens_address:
+    type: "address"
+    value: "0x5171Bc00DA5Fc7Ae1eDe189d88B980cAEfb6c690"
+  aavev3_core_instance:
+    type: "address"
+    value: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
+  aavev3_horizon_instance:
+    type: "address"
+    value: "0xAe05Cd22df81871bc7cC2a04BeCfb516bFe332C8"
+  aave_umbrella_batch_helper:
+    type: "address"
+    value: "0xCe6Ced23118EDEb23054E06118a702797b13fc2F"
+  key_value_store_address:
+    type: "address"
+    value: "0xa81fC382489F9560211AB15aD87f001b98C92E91"
+  # Attached Safe (docs/attached-safe/README.md): salt = caliber ++ 12 zero bytes; the address
+  # is its CreateX deployment.
+  attached_safe_address:
+    type: "address"
+    value: "0x8a2d8195e24cADbBc5723A69D13419f63B13385C"
+  attached_safe_salt:
+    type: "bytes32"
+    value: "0xd1a1c248b253f1fc60eacd90777b9a63f8c8c1bc000000000000000000000000"
+  attached_safe_kv_key:
+    type: "bytes32"
+    value: "${keccak256(makina.attached-safe)}"
+  # CalldataEncoder (docs/attached-safe/README.md). UNAUDITED, source not verified on Etherscan.
+  calldata_encoder_address:
+    type: "address"
+    value: "0x6843d773eE6D6F173428EEa127b5a16E09cB041b"
+  boolean_helper_address:
+    type: "address"
+    value: "0x00c93e3b09Ca2f544487d4298339765EadCD8353"
+  swap_module:
+    type: "address"
+    value: "0x923c98b22F9c367A109E93f7dfBaCa28b20C17C3"
+  flash_loan_aggregator:
+    type: "address"
+    value: "0x820D35e62Ad73a5Dc7b81d54cE993080d2064065"
+
+
+positions:
+  - id: "82192343698835691382596586281665913315"
+    group_id: "0"
+    description: "Curve PYUSD/crvUSD"
+    instructions: !include "./instructions/curve-v7.yaml"
+    position_tokens: ["0x625E92624Bc2D88619ACCc1788365A69767f6200"]
+    vars:
+      label: "PYUSD/crvUSD"
+      tokena_address: 0x6c3ea9036406852006290770BEdFcAbA0e23A0e8
+      tokenb_address: 0xf939E0A03FB07F59A73314E73794Be0E57ac1b4E
+      pool_address: "0x625E92624Bc2D88619ACCc1788365A69767f6200"
+      gauge_address: "0xf69Fb60B79E463384b40dbFDFB633AB5a863C9A2"
+      coin0_scale_factor: "1000000"

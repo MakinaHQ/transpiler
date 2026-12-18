@@ -1,0 +1,289 @@
+# makina-x Velodrome Slipstream (CL) — mint a concentrated-liquidity position.
+#
+# Call-for-call identical to blueprints-x/aerodrome-cl/deposit.yaml: Velodrome on Optimism and
+# Aerodrome on Base run the same Slipstream codebase, and the verified Optimism sources
+# (NonfungiblePositionManager v1.2, CLGauge) take the same MintParams tuple and gauge
+# deposit/withdraw/getReward(uint256) signatures. Keep the two in step when changing either.
+#
+# No ACCOUNTING action, and no KeyValueStore: a KV store is caliber-owned and there is no Caliber
+# here, so the minted tokenId is passed back in as an `input_slot` on the later actions instead.
+# That also drops the Core blueprint's `existing_position_id == 0` guard, which is what lets one
+# instruction entry drive many concurrent NFTs. instructions-x/velodrome-cl.yaml carries the
+# operating-mode precondition this implies, and the rest of the design notes.
+#
+# ⚠ OPTIMISM RUNS TWO LIVE SLIPSTREAM NFT MANAGERS, bound to different CLFactories:
+#     0xbB5DFE1380333CEE4c2EeBd7202c80dE2256AdF4  "Slipstream Position NFT v1"   <- CLFactory 0x548118C7…c758 (legacy)
+#     0x416b433906b1B72FA758e166e239c43d68dC6F29  "Slipstream Position NFT v1.2" <- CLFactory 0xCc0bDDB7…d12F (newer)
+# The manager varies PER POOL — not per token pair, not per tick spacing. Always resolve it with
+# gauge.nft() for the specific pool and never copy the value across pools or chains; a mismatch
+# bricks deposit/withdraw/harvest for that position. If a pool's factory matches neither, STOP:
+# Velodrome may have shipped a third deployment. This is why nft_manager_address is an input and
+# must not be promoted to a constant.
+#
+# THE POOL IDENTIFIES ITSELF. All three components of the pool key — token0, token1, tickSpacing —
+# are read from cl_pool_address and passed into mint, so that address alone decides which pool is
+# minted into and no config value can retarget it. A hardcoded tickSpacing or a reversed token pair
+# would otherwise silently mint into a real but unintended pool wherever one pair exists at several
+# tick spacings.
+#
+# token_a_address / token_b_address remain inputs only because the two approve calls TARGET them,
+# and weiroll call targets must be static state words — a return value cannot be a target. They are
+# not passed to mint, so getting them wrong can only mis-target an approve, which makes mint fail
+# closed on an allowance revert rather than deposit somewhere unintended. Their ordering is also
+# not load-bearing.
+#
+# Slipstream keys pools by tickSpacing, not a fee tier. deadline is UINT256_MAX — the min_amount_*
+# slots are the real slippage bound.
+#
+# The NFT-manager allowances are not reset after mint, as in the Core blueprint: the manager's
+# payer is always msg.sender, so the residue is not third-party spendable. Both USD₮0 and USDT on
+# Optimism accept a nonzero -> nonzero approve (measured on a fork), so a leftover allowance does
+# not brick the next mint.
+protocol: "velodrome"
+
+inputs:
+  # Used by mint_cl_and_stake only.
+  bytes32_helper_address:
+    type: "address"
+  gauge_address:
+    type: "address"
+
+  # Resolve per pool via gauge.nft() — see the warning above.
+  nft_manager_address:
+    type: "address"
+  cl_pool_address:
+    type: "address"
+  token_a_address:
+    type: "address"
+  token_b_address:
+    type: "address"
+  # Holder of the NFT — the Safe, for makina-x.
+  recipient_address:
+    type: "address"
+
+actions:
+  # Mint and stake atomically. The gauge takes custody, so the position must be unstaked before its
+  # liquidity can be touched again — see stake.yaml:unstake or withdraw.yaml:unstake_and_withdraw_cl.
+  mint_cl_and_stake:
+    calls:
+      - description: "Approve token A to be spent by the NFT manager"
+        target: "${inputs.token_a_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.nft_manager_address}"
+          - type: "uint256"
+            value: "${input_slots.desired_amount_token_a}"
+
+      - description: "Approve token B to be spent by the NFT manager"
+        target: "${inputs.token_b_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.nft_manager_address}"
+          - type: "uint256"
+            value: "${input_slots.desired_amount_token_b}"
+
+      - description: "Read token0 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token0()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token0"
+
+      - description: "Read token1 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token1()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token1"
+
+      - description: "Read the pool's tick spacing"
+        target: "${inputs.cl_pool_address}"
+        selector: "tickSpacing()"
+        parameters: []
+        return:
+          type: "int24"
+          name: "tick_spacing"
+
+      - description: "Mint the CL position, held by the recipient (the Safe)"
+        target: "${inputs.nft_manager_address}"
+        selector: "mint((address,address,int24,int24,int24,uint256,uint256,uint256,uint256,address,uint256,uint160))"
+        parameters:
+          - type: "(address,address,int24,int24,int24,uint256,uint256,uint256,uint256,address,uint256,uint160)"
+            value:
+              - type: "address"
+                value: "${returns.token0}"
+              - type: "address"
+                value: "${returns.token1}"
+              - type: "int24"
+                value: "${returns.tick_spacing}"
+              - type: "int24"
+                value: "${input_slots.tick_lower}"
+              - type: "int24"
+                value: "${input_slots.tick_upper}"
+              - type: "uint256"
+                value: "${input_slots.desired_amount_token_a}"
+              - type: "uint256"
+                value: "${input_slots.desired_amount_token_b}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_a}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_b}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint256"
+                value: "${builtins.UINT256_MAX}" # deadline
+              - type: "uint160"
+                value: "0" # sqrtPriceX96, only used when creating the pool
+        return:
+          type: "(uint256,uint128,uint256,uint256)"
+          name: "mint_receipt"
+
+      - description: "Extract the minted tokenId (word 0 of the mint receipt)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(uint256,uint128,uint256,uint256)"
+            value: "${returns.mint_receipt}"
+          - type: "uint256"
+            value: "0"
+        return:
+          type: "uint256"
+          name: "new_token_id"
+
+      - description: "Approve the gauge to take the NFT"
+        target: "${inputs.nft_manager_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.gauge_address}"
+          - type: "uint256"
+            value: "${returns.new_token_id}"
+
+      - description: "Stake the NFT in the gauge"
+        target: "${inputs.gauge_address}"
+        selector: "deposit(uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${returns.new_token_id}"
+
+    input_slots:
+      desired_amount_token_a:
+        type: "uint256"
+        description: "Amount of token A (= pool token0) to deposit"
+      min_amount_token_a:
+        type: "uint256"
+        description: "Minimum amount of token A to deposit (slippage bound)"
+      desired_amount_token_b:
+        type: "uint256"
+        description: "Amount of token B (= pool token1) to deposit"
+      min_amount_token_b:
+        type: "uint256"
+        description: "Minimum amount of token B to deposit (slippage bound)"
+      tick_lower:
+        type: "int24"
+        description: "Lower tick of the range (must be a multiple of the pool's tickSpacing)"
+      tick_upper:
+        type: "int24"
+        description: "Upper tick of the range (must be a multiple of the pool's tickSpacing)"
+
+  # Mint and leave the NFT unstaked in the Safe: earns swap fees (net of the pool's unstakedFee),
+  # no VELO. Needs no helper — the tokenId is never read on-chain, the operator takes it from the
+  # mint tx's Transfer log.
+  mint_cl:
+    calls:
+      - description: "Approve token A to be spent by the NFT manager"
+        target: "${inputs.token_a_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.nft_manager_address}"
+          - type: "uint256"
+            value: "${input_slots.desired_amount_token_a}"
+
+      - description: "Approve token B to be spent by the NFT manager"
+        target: "${inputs.token_b_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.nft_manager_address}"
+          - type: "uint256"
+            value: "${input_slots.desired_amount_token_b}"
+
+      - description: "Read token0 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token0()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token0"
+
+      - description: "Read token1 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token1()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token1"
+
+      - description: "Read the pool's tick spacing"
+        target: "${inputs.cl_pool_address}"
+        selector: "tickSpacing()"
+        parameters: []
+        return:
+          type: "int24"
+          name: "tick_spacing"
+
+      - description: "Mint the CL position, held by the recipient (the Safe)"
+        target: "${inputs.nft_manager_address}"
+        selector: "mint((address,address,int24,int24,int24,uint256,uint256,uint256,uint256,address,uint256,uint160))"
+        parameters:
+          - type: "(address,address,int24,int24,int24,uint256,uint256,uint256,uint256,address,uint256,uint160)"
+            value:
+              - type: "address"
+                value: "${returns.token0}"
+              - type: "address"
+                value: "${returns.token1}"
+              - type: "int24"
+                value: "${returns.tick_spacing}"
+              - type: "int24"
+                value: "${input_slots.tick_lower}"
+              - type: "int24"
+                value: "${input_slots.tick_upper}"
+              - type: "uint256"
+                value: "${input_slots.desired_amount_token_a}"
+              - type: "uint256"
+                value: "${input_slots.desired_amount_token_b}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_a}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_b}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint256"
+                value: "${builtins.UINT256_MAX}" # deadline
+              - type: "uint160"
+                value: "0" # sqrtPriceX96, only used when creating the pool
+
+    input_slots:
+      desired_amount_token_a:
+        type: "uint256"
+        description: "Amount of token A (= pool token0) to deposit"
+      min_amount_token_a:
+        type: "uint256"
+        description: "Minimum amount of token A to deposit (slippage bound)"
+      desired_amount_token_b:
+        type: "uint256"
+        description: "Amount of token B (= pool token1) to deposit"
+      min_amount_token_b:
+        type: "uint256"
+        description: "Minimum amount of token B to deposit (slippage bound)"
+      tick_lower:
+        type: "int24"
+        description: "Lower tick of the range (must be a multiple of the pool's tickSpacing)"
+      tick_upper:
+        type: "int24"
+        description: "Upper tick of the range (must be a multiple of the pool's tickSpacing)"

@@ -1,0 +1,68 @@
+protocol: "hyperliquid"
+
+# makina-x: bridge USDC from the Safe's HyperCore spot balance back to the Safe on HyperEVM
+# (CoreWriter action 13, send asset, to the USDC system address). Management-only: no ACCOUNTING
+# action.
+#
+# A send to the USDC system address bridges it to the SENDER's own address on HyperEVM, so the
+# USDC can only come back to the Safe. An API wallet cannot do this (sendAsset to another address is
+# signed by the account itself), hence the blueprint.
+#
+# Spot only. The API wallet prepares the balance first: in standard account mode it moves perp USDC
+# to spot (agentSendAsset); under portfolio margin, where USDC is auto-supplied and reads 0 in spot,
+# it withdraws it from supply (borrowLend).
+#
+# HyperCore charges the transfer 200k gas at the next block's base fee, in the Safe's spot HYPE on
+# HyperCore: the API wallet can buy a little on spot. The HyperEVM leg is a CoreDepositWallet
+# transfer, which fails if Circle has paused it or blacklisted the Safe.
+#
+# CoreWriter payloads are built by the generic CalldataEncoder: see README.md. The selector below
+# hashes to 0x0100000d, the CoreWriter v1 header of action 13. Async and silent on failure: the EVM
+# tx succeeds even if HyperCore rejects the action.
+
+constants:
+  core_writer:
+    type: "address"
+    value: "0x3333333333333333333333333333333333333333"
+  usdc_system_address:
+    type: "address"
+    value: "0x2000000000000000000000000000000000000000"
+
+inputs:
+  calldata_encoder_address:
+    type: "address"
+
+actions:
+  withdraw_usdc_to_evm:
+    calls:
+      - description: "Encode the USDC send from HyperCore spot to the USDC system address (CoreWriter action 13)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlSendAsset_4000567e92(address,address,uint32,uint32,uint64,uint64)" # 0x0100000d
+        parameters:
+          - type: "address"
+            value: "${constants.usdc_system_address}"
+          - type: "address"
+            value: "0x0000000000000000000000000000000000000000" # not from a sub-account
+          - type: "uint32"
+            value: "4294967295" # source dex: spot
+          - type: "uint32"
+            value: "4294967295" # destination dex: spot
+          - type: "uint64"
+            value: "0" # USDC
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Bridge the USDC to the Safe on HyperEVM via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "USDC amount in HyperCore spot wei, 8 decimals (1 USDC = 100000000), NOT the 6 decimals of HyperEVM USDC or perp USD. Use a multiple of 100: HyperEVM USDC has 2 fewer decimals, and the Safe receives amount / 100 there. Taken from the Safe's spot balance, so in standard mode move perp USDC to spot first. HyperCore also charges 200k gas at the next HyperEVM block's base fee in the Safe's spot HYPE: keep a little HYPE in spot"
