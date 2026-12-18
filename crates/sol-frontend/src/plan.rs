@@ -11,7 +11,7 @@ use solar::{
     interface::Span,
     sema::{hir::FunctionId, ty::TyKind},
 };
-use transpiler::core::ir;
+use transpiler_core::ir;
 
 use crate::{R, ctx::Ctx, expr::Val};
 

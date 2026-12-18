@@ -6,7 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use transpiler::core::{frontend::program_from_yaml, ir};
+use transpiler_core::ir;
+use yaml_frontend::frontend::program_from_yaml;
 
 const FILES: [&str; 2] = ["caliber.yaml", "Positions.sol"];
 
@@ -22,7 +23,7 @@ fn cases() -> Vec<PathBuf> {
 }
 
 fn yaml(case: &Path) -> miette::Result<ir::Program> {
-    Ok(program_from_yaml(&case.join("caliber.yaml"), None)?.program)
+    program_from_yaml(&case.join("caliber.yaml"), None)
 }
 
 fn sol(case: &Path) -> miette::Result<ir::Program> {

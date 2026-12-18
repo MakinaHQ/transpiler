@@ -6,7 +6,7 @@ use solar::{
     interface::{Ident, Span, Symbol},
     sema::hir::{FunctionId, ItemId, NatSpecKind, Res},
 };
-use transpiler::types::{InputType, InstructionType};
+use transpiler_core::types::{InputType, InstructionType};
 
 use crate::{R, ctx::Ctx};
 

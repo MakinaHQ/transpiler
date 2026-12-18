@@ -8,8 +8,11 @@ use solar::sema::{
     hir::{self, ExprKind, FunctionId, StmtKind, VariableId},
     ty::TyKind,
 };
-use transpiler::types::{InstructionType, MetaTypeData};
-use transpiler::{core::ir, meta_sol_types::MetaDynSolType};
+use transpiler_core::{
+    ir,
+    meta_sol_types::MetaDynSolType,
+    types::{InstructionType, MetaTypeData},
+};
 
 use crate::natspec::{ContractSpec, FunctionSpec, SlotSpec};
 use crate::plan::{Plan, SlotKey};

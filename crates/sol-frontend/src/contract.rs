@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use alloy_dyn_abi::{DynSolType, DynSolValue};
 use alloy_primitives::I256;
 use solar::sema::hir::{ExprKind, FunctionId, StmtKind, VariableId};
-use transpiler::core::ir;
+use transpiler_core::ir;
 
 use crate::function::{self, FnLowerer};
 use crate::natspec::{CONTRACT_TAGS, ContractSpec, OWN_TAGS};

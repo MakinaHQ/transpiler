@@ -27,7 +27,7 @@ use solar::{
     interface::{Session, source_map::FileName},
     sema::Compiler,
 };
-use transpiler::core::{ir, validate::validate_program};
+use transpiler_core::{ir, validate::validate_program};
 
 pub(crate) type R<T> = miette::Result<T>;
 
