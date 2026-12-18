@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use miette::miette;
 
-use crate::{core::ir, types::InstructionType};
+use crate::{ir, types::InstructionType};
 
 /// Checks every rule a bound program must satisfy before lowering.
 pub fn validate_program(program: &ir::Program) -> miette::Result<()> {

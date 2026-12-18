@@ -7,7 +7,7 @@ use saphyr::{MarkedYaml, Marker};
 use saphyr_parser::Span;
 use thiserror::Error;
 
-use crate::core::parser::sol_types::{YamlSolValue, parse_sol_type_str, parse_sol_value_marked};
+use crate::sol_types::{YamlSolValue, parse_sol_type_str, parse_sol_value_marked};
 
 /// General error struct returned from Parser
 /// Contains a labeled source location and an optional type definition

@@ -1,7 +1,7 @@
 use eyre::Report;
 use thiserror::Error;
 
-use crate::core::parser::errors::ParserError;
+use yaml_frontend::errors::ParserError;
 
 #[derive(Error, Debug)]
 pub enum Error {

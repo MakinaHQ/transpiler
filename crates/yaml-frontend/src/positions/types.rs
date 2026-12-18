@@ -8,11 +8,9 @@ use alloy::{
     primitives::{Address, U256},
 };
 
-use crate::{
-    core::{ir::SourceLocation, parser::sol_types::YamlSolValue},
-    token_list::TokenInfo,
-    types::InstructionType,
-};
+use transpiler_core::{ir::SourceLocation, token_list::TokenInfo, types::InstructionType};
+
+use crate::sol_types::YamlSolValue;
 
 #[derive(Debug)]
 pub struct Root {

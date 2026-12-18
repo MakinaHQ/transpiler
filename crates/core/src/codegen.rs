@@ -13,11 +13,12 @@ use weiroll::{
 };
 
 use crate::{
-    core::{ir, validate::validate_program},
+    ir,
     types::{
         InputSlotType, InstructionType, MakinaInstruction, NamedMakinaInstruction, Rootfile,
         RootfileInputSlot,
     },
+    validate::validate_program,
 };
 
 /// The rootfile bitmap has one bit per state slot.
@@ -369,7 +370,8 @@ mod test {
     };
 
     use crate::{
-        core::{codegen::codegen, ir},
+        codegen::codegen,
+        ir,
         types::{InstructionType, MakinaInstruction},
     };
 

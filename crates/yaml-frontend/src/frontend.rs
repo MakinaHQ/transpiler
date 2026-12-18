@@ -1,15 +1,13 @@
 //! YAML frontend: parses a caliber file, loads its blueprints and returns a bound,
-//! validated [ir::Program] ready for [crate::core::codegen::lower_program].
+//! validated [ir::Program] ready for [transpiler_core::codegen::lower_program].
 
 use std::path::Path;
 
 use miette::miette;
 
-use crate::core::{
-    ir,
-    parser::{bind::bind_program, positions::parser::PositionParser},
-    validate::validate_program,
-};
+use transpiler_core::{ir, validate::validate_program};
+
+use crate::{bind::bind_program, positions::parser::PositionParser};
 
 /// Parses `input`, binds every instruction to its blueprint and validates the program.
 pub fn program_from_yaml(input: &Path, token_list: Option<&Path>) -> miette::Result<ir::Program> {
@@ -37,23 +35,22 @@ mod test {
 
     use alloy::dyn_abi::DynSolValue;
 
-    use crate::{
-        core::{
-            codegen::lower_program,
-            ir::{self, SourceError},
-            parser::{
-                bind::bind_program,
-                common::ParserError,
-                positions::{parser::PositionParser, types::Root},
-            },
-        },
+    use transpiler_core::{
+        codegen::lower_program,
+        ir::{self, SourceError},
         types::InstructionType,
+    };
+
+    use crate::{
+        bind::bind_program,
+        common::ParserError,
+        positions::{parser::PositionParser, types::Root},
     };
 
     fn parse(file: &str) -> Root {
         PositionParser::new(
-            PathBuf::from("test_data").join(file),
-            Some(PathBuf::from("test_data/token_lists/test.json")),
+            PathBuf::from("../../test_data").join(file),
+            Some(PathBuf::from("../../test_data/token_lists/test.json")),
         )
         .unwrap()
         .parse()
@@ -91,12 +88,15 @@ mod test {
 
     #[test]
     fn rejects_mixed_debt_flags_in_a_position() {
-        let error = PositionParser::new(PathBuf::from("test_data/caliber_mixed_debt.yaml"), None)
-            .unwrap()
-            .parse()
-            .unwrap_err()
-            .downcast::<ParserError>()
-            .unwrap();
+        let error = PositionParser::new(
+            PathBuf::from("../../test_data/caliber_mixed_debt.yaml"),
+            None,
+        )
+        .unwrap()
+        .parse()
+        .unwrap_err()
+        .downcast::<ParserError>()
+        .unwrap();
         assert_eq!(
             error.msg(),
             "instructions of a position must agree on is_debt"

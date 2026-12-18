@@ -11,7 +11,7 @@ use thiserror::Error;
 
 use std::str::FromStr;
 
-use crate::meta_sol_types;
+use transpiler_core::meta_sol_types;
 
 use super::{
     common::ParserError as MietteParserError,

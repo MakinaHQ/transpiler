@@ -1,0 +1,20 @@
+[package]
+name = "yaml-frontend"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Parses YAML caliber files into the transpiler's bound IR"
+
+[dependencies]
+transpiler-core.workspace = true
+alloy = { workspace = true, features = ["dyn-abi"] }
+eyre.workspace = true
+indexmap.workspace = true
+miette.workspace = true
+regex.workspace = true
+saphyr.workspace = true
+saphyr-parser.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rand.workspace = true

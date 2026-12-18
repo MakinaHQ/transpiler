@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn test_token_list_deserialization() {
-        let path = PathBuf::from("test_data/token_lists/test.json");
+        let path = PathBuf::from("../../test_data/token_lists/test.json");
         let token_list = TokenList::new(path).expect("Failed to deserialize token list");
         assert_eq!(token_list.name, "TEST-TOKEN-LIST");
         assert_eq!(token_list.tokens.len(), 2);
