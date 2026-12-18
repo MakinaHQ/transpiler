@@ -7,7 +7,7 @@ pub mod token_list;
 pub mod types;
 
 use core::codegen::lower_program;
-use core::frontend::{Frontend, program_from_yaml};
+use core::{ir, parser::frontend::program_from_yaml};
 use std::path::{Path, PathBuf};
 
 use eyre::eyre;
@@ -20,14 +20,14 @@ use crate::types::Rootfile;
 pub fn run(cli: &cli::Cli) -> miette::Result<()> {
     match cli.command() {
         Command::Transpile => {
-            let rootfile = compile(cli)?.1;
+            let rootfile = compile(cli)?;
             write_rootfile(&rootfile, &cli.output_file).map_err(|err| miette!("{}", err))
         }
         Command::Root { rootfile } => {
             let rootfile = if let Some(path) = rootfile {
                 read_rootfile(&path)?
             } else {
-                compile(cli)?.1
+                compile(cli)?
             };
             println!("{}", rootfile.root());
             Ok(())
@@ -35,7 +35,7 @@ pub fn run(cli: &cli::Cli) -> miette::Result<()> {
         Command::Inspect {
             target: InspectTarget::Ir,
         } => {
-            println!("{:#?}", frontend(cli)?.program);
+            println!("{:#?}", frontend(cli)?);
             Ok(())
         }
     }
@@ -50,15 +50,13 @@ fn read_rootfile(path: &Path) -> miette::Result<Rootfile> {
 }
 
 /// Runs the frontend on the CLI's input files.
-fn frontend(cli: &cli::Cli) -> miette::Result<Frontend> {
+fn frontend(cli: &cli::Cli) -> miette::Result<ir::Program> {
     program_from_yaml(&cli.input_file, cli.token_list.as_deref())
 }
 
 /// Runs the frontend on the CLI's input files, then lowers the program to a rootfile.
-fn compile(cli: &cli::Cli) -> miette::Result<(Frontend, Rootfile)> {
-    let frontend = frontend(cli)?;
-    let rootfile = lower_program(&frontend.program)?;
-    Ok((frontend, rootfile))
+fn compile(cli: &cli::Cli) -> miette::Result<Rootfile> {
+    lower_program(&frontend(cli)?)
 }
 
 /// Writes formatted rootfile to path
@@ -190,7 +188,7 @@ mod tests {
         run(&cli).unwrap();
         assert!(!out.exists());
 
-        let program = frontend(&cli).unwrap().program;
+        let program = frontend(&cli).unwrap();
         let dusd = address!("0x1e33e98af620f1d563fcd3cfd3c75ace841204ef");
         assert_eq!(program.tokens["${token_list.mainnet.DUSD}"].address, dusd);
         let ids: Vec<_> = program.positions.iter().map(|p| p.id).collect();

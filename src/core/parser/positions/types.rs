@@ -9,7 +9,7 @@ use alloy::{
 };
 
 use crate::{
-    core::parser::{common::SourceLocation, sol_types::YamlSolValue},
+    core::{ir::SourceLocation, parser::sol_types::YamlSolValue},
     token_list::TokenInfo,
     types::InstructionType,
 };

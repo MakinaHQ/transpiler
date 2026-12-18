@@ -16,9 +16,10 @@ use saphyr::{LoadableYamlNode, MarkedYaml, Marker};
 use saphyr_parser::Span;
 
 use crate::{
+    core::ir::SourceLocation,
     core::parser::{
         YamlInclude,
-        common::{Marked, Parser, SourceLocation},
+        common::{ErrorSpan, Marked, Parser},
         helpers,
         positions::types::{InstructionTemplate, InstructionTemplateEnum},
         sol_types::{self, YamlSolValue},
@@ -233,7 +234,7 @@ impl PositionParser {
                 location: Some(SourceLocation {
                     name: self.root_path.to_string_lossy().into_owned(),
                     source: source.clone(),
-                    span: position.span,
+                    span: ErrorSpan::from(position.span).into(),
                 }),
             });
 

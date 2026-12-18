@@ -2,18 +2,62 @@
 //!
 //! Every name is resolved: operands are literals, slot indices or call indices.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use alloy::{
     dyn_abi::{DynSolType, DynSolValue},
     primitives::{Address, Selector, U256},
 };
+use miette::{Diagnostic, NamedSource, SourceSpan};
+use thiserror::Error;
 
 use crate::{
-    core::parser::common::SourceLocation,
     token_list::TokenInfo,
     types::{InputType, InstructionType, MetaTypeData},
 };
+
+/// Where a position is declared, so checks after binding can still point at its source.
+#[derive(Clone, PartialEq)]
+pub struct SourceLocation {
+    pub name: String,
+    pub source: Arc<String>,
+    pub span: SourceSpan,
+}
+
+/// Prints only the source name: a frontend may preprocess `source` (the YAML frontend
+/// expands `!include`), so neither it nor `span` need match the file on disk.
+impl std::fmt::Debug for SourceLocation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
+impl SourceLocation {
+    pub fn error(&self, msg: impl Into<String>) -> SourceError {
+        SourceError {
+            src: NamedSource::new(&self.name, self.source.to_string()),
+            location: self.span,
+            msg: msg.into(),
+        }
+    }
+}
+
+/// An error labeled at a [SourceLocation]. Renders like the YAML parser's errors.
+#[derive(Debug, Error, Diagnostic)]
+#[error("Parser Error")]
+pub struct SourceError {
+    #[source_code]
+    src: NamedSource<String>,
+    #[label("{msg}")]
+    location: SourceSpan,
+    msg: String,
+}
+
+impl SourceError {
+    pub fn msg(&self) -> &str {
+        &self.msg
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
