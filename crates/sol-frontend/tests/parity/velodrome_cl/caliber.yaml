@@ -1,0 +1,96 @@
+# From MakinaHQ/config 09d940e machines/chronograph-x/optimism/caliber.yaml
+# chronograph-x on Optimism (chain 10) — MakinaX Safe module.
+#
+# ⚠ THE MODULE ADDRESS DIFFERS FROM EVERY OTHER CHRONOGRAPH-X CHAIN. mainnet/base/arbitrum/hyperevm/
+# polygon all use 0x785db5f3…A03E; on Optimism that address has no code. The Safe's only enabled
+# module is 0x6BEB0D80…b291, verified on Optimism: EIP-1167 clone of the registry's current
+# moduleImplementation 0xc49acdc0…7Ad0, ModuleFactory 0xDB299973…deDA isMakinaXModule() true,
+# safe() == safe_address, operatingMode FENCED, not paused or suspended. Do not "fix" it back to
+# the shared address.
+#
+# makina_lite_module is never referenced by a leaf, so it does not reach the compiled root;
+# safe_address is, and is load-bearing — it is the recipient in seven of the eleven leaves.
+#
+# Token addresses are hardcoded: the token list has no chain-10 entries and `optimism` is absent
+# from CHAIN_TO_CHAIN_ID in manage_token_list.py / validate_token_chains.py.
+config:
+  safe_address:
+    type: "address"
+    value: "0x9f0f855A7370cc30e24924258214681A782A34aC"
+  makina_lite_module:
+    type: "address"
+    value: "0x6BEB0D80f7a4024124c45308176e72713A2fb291"
+  # Official Makina weiroll Bytes32Helper — stateless, pure, callable by any address including this
+  # Safe. Used by mint_cl_and_stake to pull the tokenId out of the mint receipt via
+  # getTupleWord(bytes,uint256). Same address as mainnet and Base; verified live on Optimism.
+  bytes32_helper_address:
+    type: "address"
+    value: "0x74DC739B8F98ad0F76Cd8900695DD8D5083E45D3"
+  # The three stateless Makina weiroll helpers behind the Velodrome swap leaves' TWAP guard
+  # (blueprints-x/velodrome-cl/swap.yaml). Same addresses as mainnet/Base, and the deployed bytecode
+  # on Optimism is byte-identical to theirs (keccak of the code compared on all three chains).
+  #   SignedMathHelper   sub/div/abs(int256)   — also machines/dcm/mainnet
+  #   UnsignedMathHelper gt(uint256,uint256)   — also chronograph-x/base and the Base y* calibers
+  #   BooleanHelper      revertIfTrue(bool)    — also the Base y* calibers
+  signed_math_helper_address:
+    type: "address"
+    value: "0xe11b4879a771222CdAe84E4392B03AdAA151bC4D"
+  unsigned_math_helper_address:
+    type: "address"
+    value: "0x3D623B199E290358416415eA7e05B635E442e3c0"
+  boolean_helper_address:
+    type: "address"
+    value: "0x8dc60173F37B34998FD5B2aeF47Dd68C68CC22C4"
+
+
+positions:
+  - id: "1005"
+    group_id: "0"
+    description: "Velodrome CL USD₮0/USDT"
+    instructions: !include "./instructions/velodrome-cl.yaml"
+    vars:
+      label: "USDT0/USDT ts1 (0x4da4...e0bd)"
+      cl_pool_address: "0x4DA46c6AFe7322b66EFEfda1f702605Cbe08E0Bd"
+      gauge_address: "0xbc6043A5E50bA0C0213D2F7430a73E4590AF97Ad"
+      swap_router_address: "0x0792a633F0c19c351081CF4B211F68F79bCc9676" # same CLFactory as this pool
+      nft_manager_address: "0x416b433906b1B72FA758e166e239c43d68dC6F29"
+      token_a_address: "0x01bFF41798a0BcF287b996046Ca68b395DbC1071" # USD₮0, 6 dec (pool token0)
+      token_b_address: "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58" # USDT, 6 dec (pool token1)
+      # Swap TWAP guard: revert unless |post-swap tick − 4-hour TWAP tick| <= 10 raw ticks (≈ 10 bp;
+      # raw ticks, not multiples of tickSpacing — see the comparison in
+      # blueprints-x/velodrome-cl/swap.yaml; identical here only because this pool is ts=1).
+      #
+      # Band = 10 ticks, from measurement (Optimism, 7 days to block 157.67M, sampled every 10 min):
+      #   - the spot tick was 1 in all 1,008 samples, i.e. the pool sat ~1 bp from par all week;
+      #   - the Safe's own impact, executed on a fork: 427k ≈ 1 tick, 2.0M = 10 ticks (passes at the
+      #     inclusive bound), 2.15M ≈ 12 (reverts). The pool holds ~2.49M USD₮0 in total, so 10
+      #     admits about every swap the pool can fill and caps the worst fill at ~10 bp.
+      #
+      # Window = 4 h, because this pool is QUIET: a swap happened in only 6 of 1,007 ten-minute
+      # intervals that week. Two consequences:
+      #   - spot-vs-TWAP deviation is no evidence of stability here — when nothing trades inside the
+      #     window, observe() extrapolates both ends from the current tick, so TWAP = spot by
+      #     construction (a 7-day sample read 0 at every window for that reason alone);
+      #   - the residual attack is "push the price and HOLD it until the TWAP catches up". Slipstream
+      #     writes the pre-swap tick to the oracle, so the push only enters the TWAP over time: passing
+      #     a D-tick push needs a hold of ≈ window × (1 − 10/D) with no one trading it back. On a quiet
+      #     pool that rests on arbitrage noticing, so the window is what sets the cost: 4 h makes a
+      #     30-tick push wait ≈ 2.6 h (vs ≈ 20 min at 30 min).
+      # The cost of a long window is lag after a genuine repricing larger than the band — swaps stay
+      # blocked for up to ≈ window × (1 − 10/D). For a stable pair that is rare, and withdrawals are
+      # unaffected. observe() serves ~52 days of history on this pool (cardinality 100, sparse
+      # swaps), so 4 h has wide headroom against "OLD".
+      #
+      # Do not reuse these numbers elsewhere: size each pool from its own data. A busy volatile pool
+      # is the opposite case — TWAP-vs-spot deviation IS meaningful there (Velodrome WETH/USDC ts100,
+      # same week: max 60/76/113 raw ticks ≈ 0.6/0.8/1.1% for 5/10/30-min windows), its history
+      # only reaches 1–2 h, and it needs a short window with a much wider band.
+      swap_twap_window: "14400"
+      swap_max_twap_deviation_ticks: "10"
+
+  # ── Token transfer to OKX Chrono funding farm 2 (instructions-x/transfer.yaml) ─
+  #
+  # OKX deposit address for the Chrono funding farm 2 account (EOA). Token and
+  # recipient are baked into the leaf; the operator only supplies the amount. Not
+  # an on-chain position — management-only, no position token. The id is
+  # keccak256 of the preimage in its comment; it predates the OKX label and is

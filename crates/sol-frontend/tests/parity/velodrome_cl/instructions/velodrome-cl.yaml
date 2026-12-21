@@ -1,0 +1,340 @@
+# makina-x Velodrome Slipstream (CL) — open, exit and harvest concentrated-liquidity positions.
+#
+# The Optimism twin of instructions-x/aerodrome-cl.yaml: same ten entries in the same order,
+# pointing at blueprints-x/velodrome-cl, whose calls are identical to blueprints-x/aerodrome-cl
+# (Velodrome and Aerodrome run the same Slipstream code) EXCEPT the two swaps, which here end in a
+# Merkle-committed TWAP guard and so take seven extra inputs — see blueprints-x/velodrome-cl/swap.yaml.
+# Keep the two templates in step when changing either.
+#
+# Points at blueprints-x/velodrome-cl rather than the Core blueprints/velodrome-cl: those read and
+# write a KeyValueStore, which is caliber-owned, and there is no Caliber here. So unlike the Morpho
+# instructions-x templates this is not "Core minus the ACCOUNTING entry" — the blueprints were
+# re-cut. MANAGEMENT/HARVEST only.
+#
+# REQUIRES THE MODULE IN OPEN OR FENCED MODE. Shipping no ACCOUNTING leaf is a property of the
+# operating mode, not of makina-x: WeirollComponent._managePosition accepts an empty accounting
+# instruction only when not guarded, and MakinaXModule passes guarded = (operatingMode == WALLED).
+#   OPEN / FENCED  accepted, and the whole guarded branch is skipped — so the position-delta checks,
+#                  InvalidPositionChangeDirection and the instruction cooldown do NOT apply here,
+#                  and affected_tokens (read only in that branch) is documentation, not a guard.
+#   WALLED         every MANAGEMENT leaf reverts AccountingMandatory, exits included. operatingMode
+#                  is module-wide, so flipping it would make these positions unmanageable through
+#                  the module — the Safe signers' execTransaction path still works. Running WALLED
+#                  would need an ACCOUNTING leaf, i.e. a per-NFT registry again.
+#
+# HARVEST LEAVES GO THROUGH harvest(), NOT managePosition(). MakinaXModule.managePosition reverts
+# InvalidInstructionType on a HARVEST leaf; call harvest(instruction, swapOrders) with an empty
+# swapOrders array to just claim.
+#
+# ONE ENTRY, MANY POSITIONS. The rootfile key is (protocol, action, label) and `token_id` is an
+# execution-time input slot, so these ten leaves drive as many concurrent NFTs on the pool as the
+# operator wants — including NFTs minted outside the module (e.g. by the Safe signers directly),
+# as long as the Safe holds them. Add another position entry only for another pool — and give it a
+# label no other position on this caliber uses, since two entries resolving to the same key leave
+# only one table in the rootfile and the transpiler reports nothing. The pair is not a unique name:
+# Slipstream keys pools by (token0, token1, tickSpacing) per factory, so one pair can back several
+# pools.
+#
+# ⚠ nft_manager_address IS PER POOL, which is why it is a position var and not a config key.
+# Optimism runs two live Slipstream NFT managers on different CLFactories:
+#     0xbB5DFE1380333CEE4c2EeBd7202c80dE2256AdF4  "Slipstream Position NFT v1"   <- CLFactory 0x548118C7…c758 (legacy)
+#     0x416b433906b1B72FA758e166e239c43d68dC6F29  "Slipstream Position NFT v1.2" <- CLFactory 0xCc0bDDB7…d12F (newer)
+# Resolve with gauge.nft() for each pool and never copy across pools or chains — a mismatch bricks
+# deposit/withdraw/harvest. If a pool's factory matches neither, STOP: there may be a third.
+#
+# Nothing on-chain records which NFTs are the Safe's, so the operator is the registry: keep the
+# tokenId from the mint tx's Transfer log. If lost, recover via the manager's
+# balanceOf/tokenOfOwnerByIndex for unstaked NFTs and gauge.stakedValues(safe) for staked ones.
+#
+# STAKED vs UNSTAKED are two lifecycles on one NFT, paying different rewards, with stake/unstake as
+# the custody moves between them:
+#   staked    mint_cl_and_stake -> harvest (VELO)      -> unstake_and_withdraw_cl
+#   unstaked  mint_cl           -> collect_fees (fees) -> withdraw_cl
+# A staked NFT is owned by the gauge, so its fees go to the gauge's fee-voting reward and
+# withdraw_cl/collect_fees cannot touch it. An unstaked NFT keeps its swap fees minus the pool's
+# unstakedFee (10% on the USD₮0/USDT pool, read live), which goes to the gauge. See
+# blueprints-x/velodrome-cl/stake.yaml.
+#
+# The mint leaves read token0/token1/tickSpacing from cl_pool_address and pass those into mint, so
+# the pool address alone decides which pool is minted into. token_a/token_b are still needed as the
+# approve targets (weiroll targets must be static), but they no longer reach mint, so a mistake
+# there fails closed on an allowance revert and their ordering is not load-bearing.
+#
+# ATOMIC SWAP + DEPOSIT. Use managePositionBatch([swap_a_to_b, mint_cl], [empty, empty])
+# or substitute swap_b_to_a / mint_cl_and_stake. Each element is a compiled Instruction with its
+# own input slots and Merkle proof, and both arrays must have the same length. The module executes
+# them in order as the Safe; a revert in either leg rolls back the whole batch, including the swap.
+# The swap's output is NOT passed into the next instruction's state: quote the swap and set mint's
+# desired_amount_token_a/b for the expected post-swap Safe balances, with independent minimums.
+# Conservative desired amounts leave dust in the Safe; insufficient balances revert the batch.
+#
+# For a full exit, `liquidity` is positions(token_id) word 7.
+#
+# Expected position vars:
+#   label:               string  — unique per caliber; pair + spacing + pool address,
+#                                  e.g. "USDT0/USDT ts1 (0x4da4...e0bd)"
+#   cl_pool_address:     address — the Slipstream CL pool
+#   gauge_address:       address — Voter.gauges(cl_pool_address); cross-check gauge.pool()
+#   swap_router_address: address — router.factory() == cl_pool_address.factory(); verify per pool
+#   nft_manager_address: address — gauge.nft() FOR THIS POOL (see the warning above)
+#   token_a_address:     address — MUST equal cl_pool_address.token0()
+#   token_b_address:     address — MUST equal cl_pool_address.token1()
+#   swap_twap_window:              uint32  — TWAP window in seconds for the swap guard; must fit
+#                                            the pool's observation history (observe() "OLD")
+#   swap_max_twap_deviation_ticks: uint256 — max |post-swap tick − TWAP tick|, in raw ticks
+#                                            (1 tick ≈ 1 bp), NOT multiples of tickSpacing
+#
+# Expected config:
+#   safe_address
+#   bytes32_helper_address
+#   signed_math_helper_address, unsigned_math_helper_address, boolean_helper_address (swap guard)
+
+# ── staked lifecycle ─────────────────────────────────────────────────────────────────────────────
+
+# mint a new CL position and stake it in the gauge, atomically
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/deposit.yaml:mint_cl_and_stake"
+    inputs:
+      bytes32_helper_address:
+        type: "address"
+        value: "${config.bytes32_helper_address}"
+      nft_manager_address:
+        type: "address"
+        value: ${position.nft_manager_address}
+      cl_pool_address:
+        type: "address"
+        value: ${position.cl_pool_address}
+      gauge_address:
+        type: "address"
+        value: ${position.gauge_address}
+      token_a_address:
+        type: "address"
+        value: ${position.token_a_address}
+      token_b_address:
+        type: "address"
+        value: ${position.token_b_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+
+# claim VELO emissions on a staked position
+- is_debt: false
+  instruction_type: "HARVEST"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/harvest.yaml:harvest"
+    inputs:
+      gauge_address:
+        type: "address"
+        value: ${position.gauge_address}
+
+# unstake, burn liquidity and sweep to the Safe
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/withdraw.yaml:unstake_and_withdraw_cl"
+    inputs:
+      nft_manager_address:
+        type: "address"
+        value: ${position.nft_manager_address}
+      gauge_address:
+        type: "address"
+        value: ${position.gauge_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+
+# ── unstaked lifecycle ───────────────────────────────────────────────────────────────────────────
+
+# mint a new CL position and leave it in the Safe (earns swap fees, no emissions)
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/deposit.yaml:mint_cl"
+    inputs:
+      nft_manager_address:
+        type: "address"
+        value: ${position.nft_manager_address}
+      cl_pool_address:
+        type: "address"
+        value: ${position.cl_pool_address}
+      token_a_address:
+        type: "address"
+        value: ${position.token_a_address}
+      token_b_address:
+        type: "address"
+        value: ${position.token_b_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+
+# sweep accrued swap fees (and any un-swept proceeds) from an unstaked position
+- is_debt: false
+  instruction_type: "HARVEST"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/harvest.yaml:collect_fees"
+    inputs:
+      nft_manager_address:
+        type: "address"
+        value: ${position.nft_manager_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+
+# burn liquidity on an unstaked position and sweep to the Safe
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/withdraw.yaml:withdraw_cl"
+    inputs:
+      nft_manager_address:
+        type: "address"
+        value: ${position.nft_manager_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+
+# ── custody moves ───────────────────────────────────────────────────────────────────────────────
+#
+# affected_tokens is empty on both: their purpose is moving the position NFT, not the pool's
+# ERC-20s. Side flows still land in the Safe — the gauge's deposit and withdraw each sweep owed
+# fees via nft.collect first, and unstake also pulls in accrued VELO, which is why it needs no
+# harvest first. (affected_tokens is not read outside WALLED mode; see the header.)
+
+# stake an existing unstaked position into the gauge
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/stake.yaml:stake"
+    inputs:
+      nft_manager_address:
+        type: "address"
+        value: ${position.nft_manager_address}
+      gauge_address:
+        type: "address"
+        value: ${position.gauge_address}
+
+# pull a staked position back to the Safe, liquidity intact (also claims pending VELO)
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/stake.yaml:unstake"
+    inputs:
+      gauge_address:
+        type: "address"
+        value: ${position.gauge_address}
+
+# ── swaps in the underlying pool ────────────────────────────────────────────────────────────────
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/swap.yaml:swap_a_to_b"
+    inputs:
+      cl_pool_address:
+        type: "address"
+        value: ${position.cl_pool_address}
+      swap_router_address:
+        type: "address"
+        value: ${position.swap_router_address}
+      token_a_address:
+        type: "address"
+        value: ${position.token_a_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+      twap_window:
+        type: "uint32"
+        value: ${position.swap_twap_window}
+      twap_window_int256:
+        type: "int256"
+        value: ${position.swap_twap_window}
+      max_twap_deviation_ticks:
+        type: "uint256"
+        value: ${position.swap_max_twap_deviation_ticks}
+      bytes32_helper_address:
+        type: "address"
+        value: "${config.bytes32_helper_address}"
+      signed_math_helper_address:
+        type: "address"
+        value: "${config.signed_math_helper_address}"
+      unsigned_math_helper_address:
+        type: "address"
+        value: "${config.unsigned_math_helper_address}"
+      boolean_helper_address:
+        type: "address"
+        value: "${config.boolean_helper_address}"
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - ${position.token_a_address}
+    - ${position.token_b_address}
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/velodrome-cl/swap.yaml:swap_b_to_a"
+    inputs:
+      cl_pool_address:
+        type: "address"
+        value: ${position.cl_pool_address}
+      swap_router_address:
+        type: "address"
+        value: ${position.swap_router_address}
+      token_b_address:
+        type: "address"
+        value: ${position.token_b_address}
+      recipient_address:
+        type: "address"
+        value: "${config.safe_address}"
+      twap_window:
+        type: "uint32"
+        value: ${position.swap_twap_window}
+      twap_window_int256:
+        type: "int256"
+        value: ${position.swap_twap_window}
+      max_twap_deviation_ticks:
+        type: "uint256"
+        value: ${position.swap_max_twap_deviation_ticks}
+      bytes32_helper_address:
+        type: "address"
+        value: "${config.bytes32_helper_address}"
+      signed_math_helper_address:
+        type: "address"
+        value: "${config.signed_math_helper_address}"
+      unsigned_math_helper_address:
+        type: "address"
+        value: "${config.unsigned_math_helper_address}"
+      boolean_helper_address:
+        type: "address"
+        value: "${config.boolean_helper_address}"

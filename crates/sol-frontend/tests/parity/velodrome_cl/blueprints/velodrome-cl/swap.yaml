@@ -1,0 +1,500 @@
+# makina-x Velodrome Slipstream (CL) — swap directly in the position's underlying pool.
+#
+# Two fixed directions keep approval targets static and avoid a direction-selection helper.
+# token_a_address MUST be pool.token0(), token_b_address MUST be pool.token1(). The actual swap
+# key (token0, token1, tickSpacing) is read from cl_pool_address at execution time, as for mint.
+# Do NOT "simplify" those reads away in favour of the static token inputs: a mistyped token input
+# could resolve to a different real pool and sell the wrong asset. With the key read from the
+# pool, the same mistake only mis-targets an approve and fails closed on an allowance revert.
+# Resolve swap_router_address PER POOL: router.factory() must equal pool.factory(), and
+# factory.getPool(token0, token1, tickSpacing) must round-trip to cl_pool_address. A router for
+# another factory can trade a different pool even when the token pair and tick spacing match —
+# Optimism runs a legacy CLFactory next to the current one (see deposit.yaml).
+#
+# exactInputSingle handles the pool's swap callback; the Safe cannot call CLPool.swap directly.
+# Only the input token is approved, and the allowance is cleared after the swap — including any
+# unspent input if the pool reaches its price boundary — so it is zero between swaps and needs no
+# pre-zeroing. There is no USDT-style zero-first approve here: measured on an Optimism fork, both
+# USD₮0 and Optimism USDT accept a nonzero -> nonzero approve, as the mint blueprints already
+# assume. amount_in is the input budget; min_amount_out is the execution-time slippage floor. A
+# zero sqrtPriceLimitX96 uses the router's boundary; deadline follows mint's UINT256_MAX convention.
+#
+# TWAP GUARD — the one place this file deviates from blueprints-x/aerodrome-cl/swap.yaml.
+# amount_in and min_amount_out are operator inputs and sqrtPriceLimitX96 is 0, so without a
+# committed bound a compromised or buggy operator can trade the Safe's balance at any price: an
+# attacker buys out the pool's liquidity band, places their own liquidity at a bad price, and the
+# Safe buys from it (measured on an Optimism fork: a 100k swap with min_amount_out = 0 lost 20–90%
+# of notional). MakinaXModule.swap() would apply maxSwapLossBps against an oracle, but these leaves
+# go through managePosition, which runs no value checks outside WALLED mode.
+#
+# So after the swap, the leaf reads the post-swap pool tick and the pool's own TWAP tick over
+# twap_window seconds (observe([twap_window, 0])), and reverts unless
+#     |tick_after − twap_tick| <= max_twap_deviation_ticks.
+# Both parameters are Merkle-committed, so the operator cannot loosen them.
+#   - Post-swap, not pre-swap: within one swap the price only moves one way, so the worst fill IS
+#     the post-swap price. Bounding it bounds every fill, in both directions, and catches the
+#     Safe's own price impact as well as prior manipulation.
+#   - TWAP, not spot: a "ticks crossed by this swap" bound would not stop the attack above — the
+#     manipulation happens BEFORE the Safe's tx, and the Safe's swap then crosses only 1–8 ticks.
+#     The TWAP weights each tick by how long it held, so a price set seconds ago barely moves it;
+#     shifting it by k ticks means holding the displaced price for ~k/deviation of the window,
+#     against arbitrage.
+#   - Fails closed: a genuine move larger than the band within the window, or a window longer than
+#     the pool's stored observation history (observe() reverts "OLD"), blocks swaps until it clears.
+#     Liquidity actions are unaffected. Size twap_window to the pool's history and both parameters
+#     to its measured spot-vs-TWAP deviation; see the caliber position for the chosen values.
+# Uses only stateless Makina weiroll helpers: Bytes32Helper.getTupleWord (slot0 word 1 = tick;
+# observe() raw return words 3/4 = tickCumulatives[0]/[1]), SignedMathHelper sub/div/abs,
+# UnsignedMathHelper.gt, BooleanHelper.revertIfTrue. SignedMathHelper.div truncates toward zero, so
+# the bound is exact to ±1 tick.
+#
+# Both actions are MANAGEMENT leaves. See instructions-x/velodrome-cl.yaml for atomic
+# managePositionBatch composition with mint_cl or mint_cl_and_stake, and the OPEN/FENCED requirement.
+protocol: "velodrome"
+
+inputs:
+  cl_pool_address:
+    type: "address"
+  swap_router_address:
+    type: "address"
+  # Approve targets, so they must be static inputs rather than pool reads.
+  # token_a_address is used by swap_a_to_b only, token_b_address by swap_b_to_a only.
+  token_a_address:
+    type: "address"
+  token_b_address:
+    type: "address"
+  recipient_address:
+    type: "address"
+
+  # TWAP guard (both actions). twap_window is in seconds and must not exceed the pool's stored
+  # observation history, or observe() reverts "OLD" and every swap fails closed.
+  # max_twap_deviation_ticks is the largest allowed |post-swap tick − TWAP tick|, in RAW ticks —
+  # NOT multiples of the pool's tickSpacing. slot0().tick and the observe() tick-cumulatives are raw
+  # ticks on every pool (spacing only constrains LP range bounds), and one raw tick is always a
+  # 1.0001 price step (≈ 1 bp). So 150 means ≈ 1.5% on a ts=1 pool and on a ts=100 pool alike.
+  twap_window:
+    type: "uint32"
+  # The same window as an int256, for SignedMathHelper.div — the transpiler type-checks constants,
+  # so one input cannot feed both observe(uint32[]) and div(int256,int256). The instruction
+  # template sets both from the same position var, so they cannot diverge.
+  twap_window_int256:
+    type: "int256"
+  max_twap_deviation_ticks:
+    type: "uint256"
+  bytes32_helper_address:
+    type: "address"
+  signed_math_helper_address:
+    type: "address"
+  unsigned_math_helper_address:
+    type: "address"
+  boolean_helper_address:
+    type: "address"
+
+actions:
+  swap_a_to_b:
+    calls:
+      - description: "Read token0 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token0()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token0"
+
+      - description: "Read token1 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token1()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token1"
+
+      - description: "Read the pool's tick spacing"
+        target: "${inputs.cl_pool_address}"
+        selector: "tickSpacing()"
+        parameters: []
+        return:
+          type: "int24"
+          name: "tick_spacing"
+
+      - description: "Approve only the swap input budget"
+        target: "${inputs.token_a_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.swap_router_address}"
+          - type: "uint256"
+            value: "${input_slots.amount_in}"
+
+      - description: "Swap pool token0 for token1, with output sent to the Safe"
+        target: "${inputs.swap_router_address}"
+        selector: "exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))"
+        parameters:
+          - type: "(address,address,int24,address,uint256,uint256,uint256,uint160)"
+            value:
+              - type: "address"
+                value: "${returns.token0}"
+              - type: "address"
+                value: "${returns.token1}"
+              - type: "int24"
+                value: "${returns.tick_spacing}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint256"
+                value: "${builtins.UINT256_MAX}"
+              - type: "uint256"
+                value: "${input_slots.amount_in}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_out}"
+              - type: "uint160"
+                value: "0"
+
+      # ── TWAP guard: revert unless the post-swap pool tick is within max_twap_deviation_ticks of
+      # the pool's own twap_window-second average tick. See the header.
+      - description: "Read the pool state after the swap"
+        target: "${inputs.cl_pool_address}"
+        selector: "slot0()"
+        parameters: []
+        return:
+          type: "(uint160,int24,uint16,uint16,uint16,bool)"
+          name: "slot0_after"
+
+      - description: "Extract the post-swap tick (slot0 word 1)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(uint160,int24,uint16,uint16,uint16,bool)"
+            value: "${returns.slot0_after}"
+          - type: "uint256"
+            value: "1"
+        return:
+          type: "int256"
+          name: "tick_after"
+
+      - description: "Read the tick cumulatives twap_window seconds ago and now"
+        target: "${inputs.cl_pool_address}"
+        selector: "observe(uint32[])"
+        parameters:
+          - type: "uint32[]"
+            value:
+              - type: "uint32"
+                value: "${inputs.twap_window}"
+              - type: "uint32"
+                value: "0"
+        return:
+          type: "(int56[],uint160[])"
+          name: "observation"
+
+      - description: "Extract tickCumulatives[0] (twap_window seconds ago; word 3 of the raw return)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(int56[],uint160[])"
+            value: "${returns.observation}"
+          - type: "uint256"
+            value: "3"
+        return:
+          type: "int256"
+          name: "tick_cumulative_then"
+
+      - description: "Extract tickCumulatives[1] (now; word 4 of the raw return)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(int56[],uint160[])"
+            value: "${returns.observation}"
+          - type: "uint256"
+            value: "4"
+        return:
+          type: "int256"
+          name: "tick_cumulative_now"
+
+      - description: "Tick cumulative accrued over the window"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "sub(int256,int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_cumulative_now}"
+          - type: "int256"
+            value: "${returns.tick_cumulative_then}"
+        return:
+          type: "int256"
+          name: "tick_cumulative_delta"
+
+      - description: "Time-weighted average tick over the window"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "div(int256,int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_cumulative_delta}"
+          - type: "int256"
+            value: "${inputs.twap_window_int256}"
+        return:
+          type: "int256"
+          name: "twap_tick"
+
+      - description: "Signed distance of the post-swap tick from the TWAP tick"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "sub(int256,int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_after}"
+          - type: "int256"
+            value: "${returns.twap_tick}"
+        return:
+          type: "int256"
+          name: "tick_deviation"
+
+      - description: "Absolute distance in ticks"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "abs(int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_deviation}"
+        return:
+          type: "uint256"
+          name: "tick_deviation_abs"
+
+      # UNITS: both sides of this comparison are RAW ticks — tick_after is slot0().tick and twap_tick
+      # is Δ(tickCumulative) / window, both raw on every pool. Nothing in this guard reads
+      # tickSpacing or scales by it, so max_twap_deviation_ticks is raw ticks (1 tick = a 1.0001
+      # price step ≈ 1 bp), never multiples of tickSpacing. gt is strict, so the bound is inclusive.
+      - description: "Is the post-swap tick further from the TWAP than allowed?"
+        target: "${inputs.unsigned_math_helper_address}"
+        selector: "gt(uint256,uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${returns.tick_deviation_abs}"
+          - type: "uint256"
+            value: "${inputs.max_twap_deviation_ticks}"
+        return:
+          type: "bool"
+          name: "beyond_twap_band"
+
+      - description: "Revert the whole swap if so"
+        target: "${inputs.boolean_helper_address}"
+        selector: "revertIfTrue(bool)"
+        parameters:
+          - type: "bool"
+            value: "${returns.beyond_twap_band}"
+
+      - description: "Clear any remaining input-token allowance"
+        target: "${inputs.token_a_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.swap_router_address}"
+          - type: "uint256"
+            value: "0"
+
+    input_slots:
+      amount_in:
+        type: "uint256"
+        description: "Maximum amount of pool token0 to spend, in its smallest units"
+      min_amount_out:
+        type: "uint256"
+        description: "Minimum pool token1 to receive; derive a nonzero floor from a current quote"
+
+  swap_b_to_a:
+    calls:
+      - description: "Read token0 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token0()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token0"
+
+      - description: "Read token1 from the pool"
+        target: "${inputs.cl_pool_address}"
+        selector: "token1()"
+        parameters: []
+        return:
+          type: "address"
+          name: "token1"
+
+      - description: "Read the pool's tick spacing"
+        target: "${inputs.cl_pool_address}"
+        selector: "tickSpacing()"
+        parameters: []
+        return:
+          type: "int24"
+          name: "tick_spacing"
+
+      - description: "Approve only the swap input budget"
+        target: "${inputs.token_b_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.swap_router_address}"
+          - type: "uint256"
+            value: "${input_slots.amount_in}"
+
+      - description: "Swap pool token1 for token0, with output sent to the Safe"
+        target: "${inputs.swap_router_address}"
+        selector: "exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))"
+        parameters:
+          - type: "(address,address,int24,address,uint256,uint256,uint256,uint160)"
+            value:
+              - type: "address"
+                value: "${returns.token1}"
+              - type: "address"
+                value: "${returns.token0}"
+              - type: "int24"
+                value: "${returns.tick_spacing}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint256"
+                value: "${builtins.UINT256_MAX}"
+              - type: "uint256"
+                value: "${input_slots.amount_in}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_out}"
+              - type: "uint160"
+                value: "0"
+
+      # ── TWAP guard: revert unless the post-swap pool tick is within max_twap_deviation_ticks of
+      # the pool's own twap_window-second average tick. See the header.
+      - description: "Read the pool state after the swap"
+        target: "${inputs.cl_pool_address}"
+        selector: "slot0()"
+        parameters: []
+        return:
+          type: "(uint160,int24,uint16,uint16,uint16,bool)"
+          name: "slot0_after"
+
+      - description: "Extract the post-swap tick (slot0 word 1)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(uint160,int24,uint16,uint16,uint16,bool)"
+            value: "${returns.slot0_after}"
+          - type: "uint256"
+            value: "1"
+        return:
+          type: "int256"
+          name: "tick_after"
+
+      - description: "Read the tick cumulatives twap_window seconds ago and now"
+        target: "${inputs.cl_pool_address}"
+        selector: "observe(uint32[])"
+        parameters:
+          - type: "uint32[]"
+            value:
+              - type: "uint32"
+                value: "${inputs.twap_window}"
+              - type: "uint32"
+                value: "0"
+        return:
+          type: "(int56[],uint160[])"
+          name: "observation"
+
+      - description: "Extract tickCumulatives[0] (twap_window seconds ago; word 3 of the raw return)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(int56[],uint160[])"
+            value: "${returns.observation}"
+          - type: "uint256"
+            value: "3"
+        return:
+          type: "int256"
+          name: "tick_cumulative_then"
+
+      - description: "Extract tickCumulatives[1] (now; word 4 of the raw return)"
+        target: "${inputs.bytes32_helper_address}"
+        selector: "getTupleWord(bytes,uint256)"
+        parameters:
+          - type: "(int56[],uint160[])"
+            value: "${returns.observation}"
+          - type: "uint256"
+            value: "4"
+        return:
+          type: "int256"
+          name: "tick_cumulative_now"
+
+      - description: "Tick cumulative accrued over the window"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "sub(int256,int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_cumulative_now}"
+          - type: "int256"
+            value: "${returns.tick_cumulative_then}"
+        return:
+          type: "int256"
+          name: "tick_cumulative_delta"
+
+      - description: "Time-weighted average tick over the window"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "div(int256,int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_cumulative_delta}"
+          - type: "int256"
+            value: "${inputs.twap_window_int256}"
+        return:
+          type: "int256"
+          name: "twap_tick"
+
+      - description: "Signed distance of the post-swap tick from the TWAP tick"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "sub(int256,int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_after}"
+          - type: "int256"
+            value: "${returns.twap_tick}"
+        return:
+          type: "int256"
+          name: "tick_deviation"
+
+      - description: "Absolute distance in ticks"
+        target: "${inputs.signed_math_helper_address}"
+        selector: "abs(int256)"
+        parameters:
+          - type: "int256"
+            value: "${returns.tick_deviation}"
+        return:
+          type: "uint256"
+          name: "tick_deviation_abs"
+
+      # UNITS: both sides of this comparison are RAW ticks — tick_after is slot0().tick and twap_tick
+      # is Δ(tickCumulative) / window, both raw on every pool. Nothing in this guard reads
+      # tickSpacing or scales by it, so max_twap_deviation_ticks is raw ticks (1 tick = a 1.0001
+      # price step ≈ 1 bp), never multiples of tickSpacing. gt is strict, so the bound is inclusive.
+      - description: "Is the post-swap tick further from the TWAP than allowed?"
+        target: "${inputs.unsigned_math_helper_address}"
+        selector: "gt(uint256,uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${returns.tick_deviation_abs}"
+          - type: "uint256"
+            value: "${inputs.max_twap_deviation_ticks}"
+        return:
+          type: "bool"
+          name: "beyond_twap_band"
+
+      - description: "Revert the whole swap if so"
+        target: "${inputs.boolean_helper_address}"
+        selector: "revertIfTrue(bool)"
+        parameters:
+          - type: "bool"
+            value: "${returns.beyond_twap_band}"
+
+      - description: "Clear any remaining input-token allowance"
+        target: "${inputs.token_b_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.swap_router_address}"
+          - type: "uint256"
+            value: "0"
+
+    input_slots:
+      amount_in:
+        type: "uint256"
+        description: "Maximum amount of pool token1 to spend, in its smallest units"
+      min_amount_out:
+        type: "uint256"
+        description: "Minimum pool token0 to receive; derive a nonzero floor from a current quote"

@@ -1,0 +1,36 @@
+# From MakinaHQ/config 09d940e machines/meccanico-prop/hyperevm/caliber.yaml
+# meccanico-prop — HyperEVM, MakinaX. Manages the Safe's HyperCore account and its sub-accounts:
+# the few actions an API wallet cannot sign. The API wallet does everything else through the
+# Hyperliquid API. See ../README.md and blueprints-x/hyperliquid/README.md.
+config:
+  safe_address:
+    type: "address"
+    value: "0x7e6ecf5D4bB7e7fb59155c8ddA9531bf8fADA77f"
+  makina_lite_module:
+    type: "address"
+    value: "0x3e3FbDf4FEBc628a3Ec2D9a8250dA0b5Cb4783fF"
+  # CalldataEncoder (dialecticch/calldata-encoder), builds the CoreWriter payloads. UNAUDITED.
+  # Same address and runtime code as on Ethereum mainnet.
+  calldata_encoder_address:
+    type: "address"
+    value: "0x6843d773eE6D6F173428EEa127b5a16E09cB041b"
+  # The Safe's HyperCore sub-accounts, created by the API wallet (info API `subAccounts`).
+  subaccount_hype_pm_trade:
+    type: "address"
+    value: "0x97e48FF12Ceafd5Ac038A5ae2b924c983B5123D6"
+  subaccount_stock_basis:
+    type: "address"
+    value: "0x86dF8d57b75a4Dc70c3fe918F7b0f97458535B64"
+
+
+positions:
+  - id: "106608243906614315608925496614346629649703471297508499298987770276327656402278" # keccak256("meccanico-prop.hyperevm.hypercore.sub.hype-pm-trade")
+    group_id: "0"
+    description: "Hyperliquid HyperCore sub-account - hype-pm-trade"
+    instructions: !include "./instructions/hyperliquid-subaccount.yaml"
+    vars:
+      label: "hype-pm-trade"
+      label_standard: "hype-pm-trade - account mode standard"
+      label_unified: "hype-pm-trade - account mode unified"
+      label_portfolio_margin: "hype-pm-trade - account mode portfolio margin"
+      sub_account: ${config.subaccount_hype_pm_trade}
