@@ -1,0 +1,56 @@
+# chronograph-x (makina-x) — Paxos Labs PAXGy mint and redeem (PAXG <-> PAXGy).
+#
+# PAXGy is a Paxos Labs BoringVault. Mint is synchronous through the DistributorCodeDepositor.
+# Redeem is an asynchronous WithdrawQueue order: PAXG arrives in the Safe when Paxos processes it.
+# Both calls require the Safe to hold role 12 on the vault RolesAuthority
+# (0xC444dA4DF6AF6A9A3891a720c1712a4188d899DD). Paxos grants it; until then both revert.
+#
+# Management-only (no ACCOUNTING). The Safe (config.safe_address) holds PAXG, PAXGy and the
+# queue receipt NFT.
+#
+# Paxos-specific addresses (hardcoded per repo convention):
+#   PAXGy BoringVault        : 0x6c6494Fd9962eB98B94ffA48F6679058F820700e
+#   DistributorCodeDepositor : 0xF6dE922D08cF9Ee4e7cE25ca1f3936EC1AA1f62C
+#   WithdrawQueue            : 0x69e0BF658bE5600864A946b4e5B911736D248FB4
+
+- name: paxos_mint_paxgy
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+    - "0x6c6494Fd9962eB98B94ffA48F6679058F820700e"
+  instruction:
+    label: "PAXGy - Paxos"
+    path: "./blueprints/paxos/deposit.yaml:mint"
+    inputs:
+      depositor_address:
+        type: "address"
+        value: "0xF6dE922D08cF9Ee4e7cE25ca1f3936EC1AA1f62C"
+      asset_address:
+        type: "address"
+        value: "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+      on_behalf_of:
+        type: "address"
+        value: "${config.safe_address}"
+
+- name: paxos_request_redeem_paxgy
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens:
+    - "0x6c6494Fd9962eB98B94ffA48F6679058F820700e"
+  instruction:
+    label: "PAXGy - Paxos"
+    path: "./blueprints/paxos/withdraw.yaml:request_redeem"
+    inputs:
+      withdraw_queue_address:
+        type: "address"
+        value: "0x69e0BF658bE5600864A946b4e5B911736D248FB4"
+      vault_address:
+        type: "address"
+        value: "0x6c6494Fd9962eB98B94ffA48F6679058F820700e"
+      want_asset_address:
+        type: "address"
+        value: "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+      on_behalf_of:
+        type: "address"
+        value: "${config.safe_address}"

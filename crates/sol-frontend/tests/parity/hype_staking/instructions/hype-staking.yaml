@@ -1,0 +1,51 @@
+# meccanico-prop (makina-x) — staking the Safe's HYPE on HyperCore: stake, delegate, undelegate,
+# unstake (blueprints-x/hyperliquid/staking.yaml). The operator picks the amounts (HYPE wei,
+# 8 decimals) and the validator. affected_tokens is [] on purpose: nothing moves on HyperEVM.
+
+- name: stake_hype
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "HYPE - stake from HyperCore spot"
+    path: "./blueprints/hyperliquid/staking.yaml:stake_hype"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+- name: delegate_hype
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "HYPE - delegate to a validator"
+    path: "./blueprints/hyperliquid/staking.yaml:delegate_hype"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+- name: undelegate_hype
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "HYPE - undelegate from a validator"
+    path: "./blueprints/hyperliquid/staking.yaml:undelegate_hype"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+
+- name: unstake_hype
+  is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: "HYPE - unstake to HyperCore spot (7 days)"
+    path: "./blueprints/hyperliquid/staking.yaml:unstake_hype"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"

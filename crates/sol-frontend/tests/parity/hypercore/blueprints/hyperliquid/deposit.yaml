@@ -1,0 +1,61 @@
+protocol: "hyperliquid"
+
+# makina-x deposit of USDC from HyperEVM into a HyperCore perp account, via Circle's
+# CoreDepositWallet. Management-only: no ACCOUNTING action — makina-x positions are not
+# NAV-accounted on-chain. The USDC is held by the Safe and the module executes the calls
+# on its behalf, so the depositor (msg.sender) is the Safe.
+#
+# `depositFor` credits `${inputs.recipient}` rather than msg.sender, to top up that
+# account's margin. IRREVERSIBLE from the depositor's side: once credited, only the
+# recipient account can withdraw the USDC — there is no on-chain path back to the Safe.
+# `recipient` is a compile-time input, so the destination is baked into the merkle leaf:
+# an operator cannot redirect the funds at runtime, and retargeting requires a new root.
+#
+# IMPORTANT:
+#   - A brand-new HyperCore account pays a 1 USDC activation fee out of its first
+#     deposit, and cannot send CoreWriter actions before it exists: deposit more than
+#     1 USDC the first time.
+#   - Deposit is async: USDC leaves HyperEVM immediately but arrives on HyperCore
+#     ~2-3 seconds later, and the EVM tx does NOT revert if HyperCore rejects it.
+#   - destinationDex: 0 = perp wallet (4294967295, uint32 max, would be the spot wallet).
+
+constants:
+  usdc_address:
+    type: "address"
+    value: "0xb88339CB7199b77E23DB6E890353E22632Ba630f"
+  core_deposit_wallet:
+    type: "address"
+    value: "0x6b9e773128f453f5c2c60935ee2de2cbc5390a24"
+
+inputs:
+  # Credited HyperCore account.
+  recipient:
+    type: "address"
+
+actions:
+  deposit_usdc_for_perp:
+    calls:
+      - description: "Approve USDC spending by CoreDepositWallet"
+        target: "${constants.usdc_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${constants.core_deposit_wallet}"
+          - type: "uint256"
+            value: "${input_slots.usdc_amount}"
+
+      - description: "Deposit USDC into the recipient's HyperCore perp wallet"
+        target: "${constants.core_deposit_wallet}"
+        selector: "depositFor(address,uint256,uint32)"
+        parameters:
+          - type: "address"
+            value: "${inputs.recipient}"
+          - type: "uint256"
+            value: "${input_slots.usdc_amount}"
+          - type: "uint256"
+            value: "0"
+
+    input_slots:
+      usdc_amount:
+        type: "uint256"
+        description: "USDC amount on HyperEVM, 6 decimals (1 USDC = 1000000). Credited to the recipient's HyperCore perp balance (perp USD, also 6 decimals) a few seconds after the block. A new HyperCore account pays a 1 USDC activation fee out of its first deposit and cannot send CoreWriter actions before that: deposit more than 1 USDC the first time"

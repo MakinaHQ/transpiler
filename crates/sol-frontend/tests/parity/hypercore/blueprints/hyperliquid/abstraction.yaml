@@ -1,0 +1,55 @@
+protocol: "hyperliquid"
+
+# makina-x: set the account abstraction mode of the Safe's HyperCore account (CoreWriter action 16,
+# set abstraction). Management-only: no ACCOUNTING action.
+#
+# Both the account and the mode are compile-time inputs, committed in the leaf: one leaf per mode.
+# Modes (CoreWriter encoding):
+#   1  disabled          standard account: separate perp and spot balances
+#   2  unifiedAccount    one USDC balance across perp dexes and spot
+#   3  portfolioMargin   unified, plus spot assets as collateral and USDC auto-supplied to borrow/lend
+# Unified and portfolio-margin accounts are limited to 50k actions a day. HyperCore may refuse a
+# switch (portfolio margin, for one, has eligibility requirements): read the mode back before
+# relying on it.
+#
+# `account` is the master account or one of its sub-accounts. The action is attributed to the
+# sender (the Safe), so it can only change the Safe's own accounts.
+#
+# CoreWriter payloads are built by the generic CalldataEncoder: see README.md. The selector below
+# hashes to 0x01000010, the CoreWriter v1 header of action 16. Async and silent on failure: the EVM
+# tx succeeds even if HyperCore rejects the action.
+
+constants:
+  core_writer:
+    type: "address"
+    value: "0x3333333333333333333333333333333333333333"
+
+inputs:
+  calldata_encoder_address:
+    type: "address"
+  account:
+    type: "address"
+  abstraction:
+    type: "uint8"
+
+actions:
+  set_abstraction:
+    calls:
+      - description: "Encode the account abstraction mode (CoreWriter action 16)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlSetAbstraction_240425c5ca(address,uint8)" # 0x01000010
+        parameters:
+          - type: "address"
+            value: "${inputs.account}"
+          - type: "uint8"
+            value: "${inputs.abstraction}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Set the abstraction mode via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"

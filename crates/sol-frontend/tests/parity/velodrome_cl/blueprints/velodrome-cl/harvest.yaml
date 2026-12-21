@@ -1,0 +1,67 @@
+# makina-x Velodrome Slipstream (CL) — claim rewards without touching liquidity.
+#
+# The two actions are not interchangeable: they cover the two custody states, and each pays a
+# different reward. `harvest` is for a staked position — the gauge pays VELO emissions to the
+# staker. `collect_fees` is for an unstaked one — swap fees accrue to the position itself, net of
+# the pool's unstakedFee cut, which goes to the gauge. A staked position's fees go to the gauge's
+# fee-voting reward rather than the LP, so `collect_fees` has nothing to claim for one.
+#
+# `collect_fees` is a bare collect of whatever is owed, so it also sweeps a position whose liquidity
+# was burned but whose proceeds were never swept.
+#
+# Both are HARVEST leaves, so they go through MakinaXModule.harvest(instruction, swapOrders), not
+# managePosition. Pass an empty swapOrders array to just claim.
+#
+# nft_manager_address must be the manager for THIS pool — Optimism runs two live Slipstream
+# managers. Resolve via gauge.nft(); see the warning in deposit.yaml.
+protocol: "velodrome"
+
+inputs:
+  # Used by harvest only.
+  gauge_address:
+    type: "address"
+
+  # Used by collect_fees only.
+  nft_manager_address:
+    type: "address"
+  recipient_address:
+    type: "address"
+
+actions:
+  # Claim VELO emissions for a staked position. Rewards go to the staker (the Safe).
+  harvest:
+    calls:
+      - description: "Claim gauge rewards for the position"
+        target: "${inputs.gauge_address}"
+        selector: "getReward(uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.token_id}"
+
+    input_slots:
+      token_id:
+        type: "uint256"
+        description: "The staked position NFT id"
+
+  # Sweep accrued swap fees (and any un-swept proceeds) from an unstaked position to the Safe.
+  collect_fees:
+    calls:
+      - description: "Collect everything owed on the position to the recipient"
+        target: "${inputs.nft_manager_address}"
+        selector: "collect((uint256,address,uint128,uint128))"
+        parameters:
+          - type: "(uint256,address,uint128,uint128)"
+            value:
+              - type: "uint256"
+                value: "${input_slots.token_id}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint128"
+                value: "${builtins.UINT128_MAX}"
+              - type: "uint128"
+                value: "${builtins.UINT128_MAX}"
+
+    input_slots:
+      token_id:
+        type: "uint256"
+        description: "The position NFT id"

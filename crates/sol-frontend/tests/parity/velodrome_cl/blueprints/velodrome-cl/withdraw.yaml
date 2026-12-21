@@ -1,0 +1,135 @@
+# makina-x Velodrome Slipstream (CL) — burn liquidity and sweep it to the Safe.
+#
+# `token_id` and `liquidity` are both input_slots, so one instruction entry serves many concurrent
+# NFTs and partial/full exits are the same leaf — no getPositionStateForTokenId price math, no
+# velodrome_cl_helper. For a full exit pass positions(token_id) word 7; the manager returns
+# (nonce, operator, token0, token1, tickSpacing, tickLower, tickUpper, liquidity,
+#  feeGrowthInside0LastX128, feeGrowthInside1LastX128, tokensOwed0, tokensOwed1) — no `fee` field.
+#
+# deadline is UINT256_MAX; min_amount_token_a/b are the slippage bound. `collect` always sweeps
+# UINT128_MAX/UINT128_MAX, i.e. the liquidity just released plus any swap fees owed. A partial exit
+# leaves the NFT in the Safe, unstaked — re-stake it with stake.yaml:stake if wanted. A full exit
+# leaves an empty NFT behind (liquidity 0, nothing owed); it is inert and is not burned.
+#
+# nft_manager_address must be the manager for THIS pool — Optimism runs two live Slipstream
+# managers. Resolve via gauge.nft(); see the warning in deposit.yaml.
+protocol: "velodrome"
+
+inputs:
+  # Used by unstake_and_withdraw_cl only.
+  gauge_address:
+    type: "address"
+
+  # Resolve per pool via gauge.nft() — Optimism has two live Slipstream managers.
+  nft_manager_address:
+    type: "address"
+  # Receives the withdrawn tokens — the Safe, for makina-x.
+  recipient_address:
+    type: "address"
+
+actions:
+  # Exit a staked position. The unstake must come first: while staked the gauge owns the NFT, and
+  # decreaseLiquidity requires the caller be authorized for the tokenId.
+  unstake_and_withdraw_cl:
+    calls:
+      - description: "Unstake the NFT from the gauge (also claims pending gauge rewards)"
+        target: "${inputs.gauge_address}"
+        selector: "withdraw(uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.token_id}"
+
+      - description: "Burn the requested amount of liquidity from the position"
+        target: "${inputs.nft_manager_address}"
+        selector: "decreaseLiquidity((uint256,uint128,uint256,uint256,uint256))"
+        parameters:
+          - type: "(uint256,uint128,uint256,uint256,uint256)"
+            value:
+              - type: "uint256"
+                value: "${input_slots.token_id}"
+              - type: "uint128"
+                value: "${input_slots.liquidity}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_a}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_b}"
+              - type: "uint256"
+                value: "${builtins.UINT256_MAX}" # deadline
+
+      - description: "Sweep everything owed on the position to the recipient"
+        target: "${inputs.nft_manager_address}"
+        selector: "collect((uint256,address,uint128,uint128))"
+        parameters:
+          - type: "(uint256,address,uint128,uint128)"
+            value:
+              - type: "uint256"
+                value: "${input_slots.token_id}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint128"
+                value: "${builtins.UINT128_MAX}"
+              - type: "uint128"
+                value: "${builtins.UINT128_MAX}"
+
+    input_slots:
+      token_id:
+        type: "uint256"
+        description: "The position NFT id"
+      liquidity:
+        type: "uint128"
+        description: "Liquidity to burn — positions(token_id) word 7 for a full exit"
+      min_amount_token_a:
+        type: "uint256"
+        description: "Minimum amount of token A (= pool token0) to receive (slippage bound)"
+      min_amount_token_b:
+        type: "uint256"
+        description: "Minimum amount of token B (= pool token1) to receive (slippage bound)"
+
+  # Same, for a position already held unstaked by the Safe.
+  withdraw_cl:
+    calls:
+      - description: "Burn the requested amount of liquidity from the position"
+        target: "${inputs.nft_manager_address}"
+        selector: "decreaseLiquidity((uint256,uint128,uint256,uint256,uint256))"
+        parameters:
+          - type: "(uint256,uint128,uint256,uint256,uint256)"
+            value:
+              - type: "uint256"
+                value: "${input_slots.token_id}"
+              - type: "uint128"
+                value: "${input_slots.liquidity}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_a}"
+              - type: "uint256"
+                value: "${input_slots.min_amount_token_b}"
+              - type: "uint256"
+                value: "${builtins.UINT256_MAX}" # deadline
+
+      - description: "Sweep everything owed on the position to the recipient"
+        target: "${inputs.nft_manager_address}"
+        selector: "collect((uint256,address,uint128,uint128))"
+        parameters:
+          - type: "(uint256,address,uint128,uint128)"
+            value:
+              - type: "uint256"
+                value: "${input_slots.token_id}"
+              - type: "address"
+                value: "${inputs.recipient_address}"
+              - type: "uint128"
+                value: "${builtins.UINT128_MAX}"
+              - type: "uint128"
+                value: "${builtins.UINT128_MAX}"
+
+    input_slots:
+      token_id:
+        type: "uint256"
+        description: "The position NFT id"
+      liquidity:
+        type: "uint128"
+        description: "Liquidity to burn — positions(token_id) word 7 for a full exit"
+      min_amount_token_a:
+        type: "uint256"
+        description: "Minimum amount of token A (= pool token0) to receive (slippage bound)"
+      min_amount_token_b:
+        type: "uint256"
+        description: "Minimum amount of token B (= pool token1) to receive (slippage bound)"

@@ -1,0 +1,70 @@
+# makina-x Velodrome Slipstream (CL) — move an existing position in and out of the gauge.
+#
+# Standalone counterparts to the bundled deposit.yaml:mint_cl_and_stake and
+# withdraw.yaml:unstake_and_withdraw_cl. Splitting them out is what makes the middle of a position's
+# life reachable: an NFT minted unstaked can be staked later, and a staked one can come back to the
+# Safe without burning its liquidity (stake a mint_cl position; unstake to collect fees, then
+# re-stake; or unstake, exit, re-mint at a new range).
+#
+# Custody is the substance of the pair. Staked, the gauge owns the NFT, so the Safe is not
+# authorized for the tokenId — decreaseLiquidity/increaseLiquidity/collect all fail — and swap fees
+# accrue to the gauge's fee-voting reward. Unstaked, the Safe owns it again: fees are collectable,
+# but no VELO accrues.
+#
+# Both directions also move ERC-20s, not just the NFT: CLGauge.deposit and CLGauge.withdraw each
+# start with nft.collect(recipient = msg.sender, UINT128_MAX, UINT128_MAX), so `stake` sweeps any
+# fees owed on the position to the Safe before taking custody, and `unstake` also claims pending
+# VELO (withdraw calls _getReward before returning the NFT), so it never needs a harvest in front
+# of it. The NFT comes back via safeTransferFrom, which the Safe accepts through its
+# CompatibilityFallbackHandler.
+protocol: "velodrome"
+
+inputs:
+  gauge_address:
+    type: "address"
+
+  # Used by stake only — unstake needs no manager call, the gauge transfers the NFT back itself.
+  # Resolve per pool via gauge.nft() — Optimism has two live Slipstream managers.
+  nft_manager_address:
+    type: "address"
+
+actions:
+  # Stake an unstaked position the Safe already holds. Reverts if the Safe does not own the tokenId,
+  # if the position's pool is not this gauge's ("PM"), or if the gauge has been killed ("GK").
+  stake:
+    calls:
+      - description: "Approve the gauge to take the NFT"
+        target: "${inputs.nft_manager_address}"
+        selector: "approve(address,uint256)"
+        parameters:
+          - type: "address"
+            value: "${inputs.gauge_address}"
+          - type: "uint256"
+            value: "${input_slots.token_id}"
+
+      - description: "Stake the NFT in the gauge"
+        target: "${inputs.gauge_address}"
+        selector: "deposit(uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.token_id}"
+
+    input_slots:
+      token_id:
+        type: "uint256"
+        description: "The position NFT id, currently held unstaked by the Safe"
+
+  # Pull a staked position back to the Safe, liquidity intact.
+  unstake:
+    calls:
+      - description: "Unstake the NFT from the gauge (also claims pending gauge rewards)"
+        target: "${inputs.gauge_address}"
+        selector: "withdraw(uint256)"
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.token_id}"
+
+    input_slots:
+      token_id:
+        type: "uint256"
+        description: "The position NFT id, currently staked in the gauge"

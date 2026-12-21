@@ -1,0 +1,126 @@
+# makina-x Hyperliquid sub-account: USDC and HYPE between the Safe's spot and one of its HyperCore
+# sub-accounts (blueprints-x/hyperliquid/transfer.yaml), and the sub-account's mode
+# (abstraction.yaml). MANAGEMENT-only.
+#
+# Position vars: sub_account, label, and label_{standard,unified,portfolio_margin}: labels are
+# substituted whole and must be unique per blueprint action, so the three modes need their own.
+# Config: safe_address, calldata_encoder_address.
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/hyperliquid/transfer.yaml:send_usdc_to_subaccount"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      master_account:
+        type: "address"
+        value: "${config.safe_address}"
+      sub_account:
+        type: "address"
+        value: ${position.sub_account}
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/hyperliquid/transfer.yaml:send_usdc_from_subaccount"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      master_account:
+        type: "address"
+        value: "${config.safe_address}"
+      sub_account:
+        type: "address"
+        value: ${position.sub_account}
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/hyperliquid/transfer.yaml:send_hype_to_subaccount"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      master_account:
+        type: "address"
+        value: "${config.safe_address}"
+      sub_account:
+        type: "address"
+        value: ${position.sub_account}
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label}
+    path: "./blueprints/hyperliquid/transfer.yaml:send_hype_from_subaccount"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      master_account:
+        type: "address"
+        value: "${config.safe_address}"
+      sub_account:
+        type: "address"
+        value: ${position.sub_account}
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label_standard}
+    path: "./blueprints/hyperliquid/abstraction.yaml:set_abstraction"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      account:
+        type: "address"
+        value: ${position.sub_account}
+      abstraction:
+        type: "uint8"
+        value: "1"
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label_unified}
+    path: "./blueprints/hyperliquid/abstraction.yaml:set_abstraction"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      account:
+        type: "address"
+        value: ${position.sub_account}
+      abstraction:
+        type: "uint8"
+        value: "2"
+
+- is_debt: false
+  instruction_type: "MANAGEMENT"
+  affected_tokens: []
+  instruction:
+    label: ${position.label_portfolio_margin}
+    path: "./blueprints/hyperliquid/abstraction.yaml:set_abstraction"
+    inputs:
+      calldata_encoder_address:
+        type: "address"
+        value: "${config.calldata_encoder_address}"
+      account:
+        type: "address"
+        value: ${position.sub_account}
+      abstraction:
+        type: "uint8"
+        value: "3"

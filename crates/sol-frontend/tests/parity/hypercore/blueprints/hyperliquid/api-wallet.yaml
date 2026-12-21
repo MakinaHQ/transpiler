@@ -1,0 +1,74 @@
+protocol: "hyperliquid"
+
+# makina-x: register or revoke an API wallet (agent) of the Safe's HyperCore account (CoreWriter
+# action 9). Management-only: no ACCOUNTING action. Only the account can approve an API wallet.
+#
+#   set_api_wallet     wallet committed in the leaf; the operator types "<name> valid_until <ms>"
+#   revoke_api_wallet  the zero address under the typed name, as the Hyperliquid app revokes
+#
+# Slots, expiry and revocation: README.md ("API wallets"). Async and silent on failure: check
+# `extraAgents` and `userRole` (info API).
+
+constants:
+  core_writer:
+    type: "address"
+    value: "0x3333333333333333333333333333333333333333"
+
+inputs:
+  calldata_encoder_address:
+    type: "address"
+  api_wallet_address:
+    type: "address"
+
+actions:
+  set_api_wallet:
+    calls:
+      - description: "Encode the API wallet registration (CoreWriter action 9)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlAddApiWallet_6025dbe3cc(address,string)" # 0x01000009
+        parameters:
+          - type: "address"
+            value: "${inputs.api_wallet_address}"
+          - type: "string"
+            value: "${input_slots.name}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Register the API wallet via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      name:
+        type: "string"
+        description: "Typed exactly as \"<name> valid_until <expiry>\", e.g. \"operator valid_until 1811782042445\": <name> up to 16 characters, <expiry> in Unix MILLISECONDS (13 digits), at most 180 days ahead or HyperCore drops it. A name in use replaces that slot's wallet. Renewing the same wallet: wait until it has signed nothing for 2 days, or use a new key"
+
+  revoke_api_wallet:
+    calls:
+      - description: "Encode the zero address registration under the slot's name (CoreWriter action 9)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlAddApiWallet_6025dbe3cc(address,string)" # 0x01000009
+        parameters:
+          - type: "address"
+            value: "0x0000000000000000000000000000000000000000"
+          - type: "string"
+            value: "${input_slots.name}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Revoke the slot's API wallet via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      name:
+        type: "string"
+        description: "Name of the API wallet to revoke as in extraAgents, without valid_until, e.g. \"operator\" (\"\" for the unnamed slot). Then check that its userRole is missing"

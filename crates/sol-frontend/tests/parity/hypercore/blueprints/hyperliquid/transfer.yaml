@@ -1,0 +1,215 @@
+protocol: "hyperliquid"
+
+# makina-x: move funds between the Safe's HyperCore balances. Management-only: no ACCOUNTING action.
+# Direction and token are literals, accounts are committed in the leaf: the operator only picks the
+# amount, and funds stay in the Safe's accounts.
+#
+#   transfer_usdc_{perp_to_spot,spot_to_perp}  Safe perp <-> spot. Action 7, perp USD (6 decimals).
+#                                              Standard mode only: HyperCore rejects it otherwise.
+#   send_{usdc,hype}_{to,from}_subaccount      Safe spot <-> sub-account spot. Action 13, HyperCore
+#                                              wei (8 decimals). A non-zero subAccount is the source.
+#
+# Selectors hash to 0x01000007 and 0x0100000d (README.md). Async and silent on failure.
+
+constants:
+  core_writer:
+    type: "address"
+    value: "0x3333333333333333333333333333333333333333"
+
+inputs:
+  calldata_encoder_address:
+    type: "address"
+  # Sub-account sends only.
+  master_account:
+    type: "address"
+  sub_account:
+    type: "address"
+
+actions:
+  transfer_usdc_perp_to_spot:
+    calls:
+      - description: "Encode the USDC transfer from perp to spot (CoreWriter action 7)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlUsdClassTransfer_4005d9c16d(uint64,bool)" # 0x01000007
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.amount}"
+          - type: "bool"
+            value: "false" # toPerp
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the USDC from perp to spot via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "USDC amount in perp USD units, 6 decimals (1 USDC = 1000000), like HyperEVM USDC but NOT the 8-decimal spot wei a withdrawal takes (1 USDC = 100000000 there). Stays in the Safe's own account. Standard account mode only: a unified or portfolio-margin account has one USDC balance and HyperCore drops the transfer"
+
+  transfer_usdc_spot_to_perp:
+    calls:
+      - description: "Encode the USDC transfer from spot to perp (CoreWriter action 7)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlUsdClassTransfer_4005d9c16d(uint64,bool)" # 0x01000007
+        parameters:
+          - type: "uint256"
+            value: "${input_slots.amount}"
+          - type: "bool"
+            value: "true" # toPerp
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the USDC from spot to perp via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "USDC amount in perp USD units, 6 decimals (1 USDC = 1000000), like HyperEVM USDC but NOT the 8-decimal spot wei a withdrawal takes (1 USDC = 100000000 there). Stays in the Safe's own account. Standard account mode only: a unified or portfolio-margin account has one USDC balance and HyperCore drops the transfer"
+
+  send_usdc_to_subaccount:
+    calls:
+      - description: "Encode the USDC send to the sub-account (CoreWriter action 13)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlSendAsset_4000567e92(address,address,uint32,uint32,uint64,uint64)" # 0x0100000d
+        parameters:
+          - type: "address"
+            value: "${inputs.sub_account}"
+          - type: "address"
+            value: "0x0000000000000000000000000000000000000000" # from the Safe itself
+          - type: "uint32"
+            value: "4294967295" # source dex: spot
+          - type: "uint32"
+            value: "4294967295" # destination dex: spot
+          - type: "uint64"
+            value: "0" # USDC
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the USDC from the Safe's spot to the sub-account's spot via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "USDC in HyperCore spot wei, 8 decimals (1 USDC = 100000000), not 6. From the Safe's spot balance; under portfolio margin USDC reads 0 in spot until withdrawn from supply (borrowLend)"
+
+  send_usdc_from_subaccount:
+    calls:
+      - description: "Encode the USDC send from the sub-account (CoreWriter action 13)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlSendAsset_4000567e92(address,address,uint32,uint32,uint64,uint64)" # 0x0100000d
+        parameters:
+          - type: "address"
+            value: "${inputs.master_account}"
+          - type: "address"
+            value: "${inputs.sub_account}" # from the sub-account
+          - type: "uint32"
+            value: "4294967295" # source dex: spot
+          - type: "uint32"
+            value: "4294967295" # destination dex: spot
+          - type: "uint64"
+            value: "0" # USDC
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the USDC from the sub-account's spot back to the Safe's spot via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "USDC in HyperCore spot wei, 8 decimals (1 USDC = 100000000), not 6. From the sub-account's spot balance; under portfolio margin USDC reads 0 in spot until withdrawn from supply (borrowLend)"
+
+  send_hype_to_subaccount:
+    calls:
+      - description: "Encode the HYPE send to the sub-account (CoreWriter action 13)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlSendAsset_4000567e92(address,address,uint32,uint32,uint64,uint64)" # 0x0100000d
+        parameters:
+          - type: "address"
+            value: "${inputs.sub_account}"
+          - type: "address"
+            value: "0x0000000000000000000000000000000000000000" # from the Safe itself
+          - type: "uint32"
+            value: "4294967295" # source dex: spot
+          - type: "uint32"
+            value: "4294967295" # destination dex: spot
+          - type: "uint64"
+            value: "150" # HYPE
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the HYPE from the Safe's spot to the sub-account's spot via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "HYPE in HyperCore wei, 8 decimals (1 HYPE = 100000000), not 18. From the Safe's spot balance"
+
+  send_hype_from_subaccount:
+    calls:
+      - description: "Encode the HYPE send from the sub-account (CoreWriter action 13)"
+        target: "${inputs.calldata_encoder_address}"
+        selector: "hlSendAsset_4000567e92(address,address,uint32,uint32,uint64,uint64)" # 0x0100000d
+        parameters:
+          - type: "address"
+            value: "${inputs.master_account}"
+          - type: "address"
+            value: "${inputs.sub_account}" # from the sub-account
+          - type: "uint32"
+            value: "4294967295" # source dex: spot
+          - type: "uint32"
+            value: "4294967295" # destination dex: spot
+          - type: "uint64"
+            value: "150" # HYPE
+          - type: "uint256"
+            value: "${input_slots.amount}"
+        return:
+          name: "action"
+          type: "bytes"
+
+      - description: "Move the HYPE from the sub-account's spot back to the Safe's spot via CoreWriter"
+        target: "${constants.core_writer}"
+        selector: "sendRawAction(bytes)"
+        parameters:
+          - type: "bytes"
+            value: "${returns.action}"
+
+    input_slots:
+      amount:
+        type: "uint256"
+        description: "HYPE in HyperCore wei, 8 decimals (1 HYPE = 100000000), not 18. From the sub-account's spot balance"
